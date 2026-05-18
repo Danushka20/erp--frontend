@@ -12,6 +12,8 @@ import {
 } from "@mui/material";
 import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
+import { generateAgedCustomerAnalysisReport } from "../../../../api/Reports/ReportsApi";
+import { useSnackbar } from "notistack";
 
 interface Customer {
   debtor_no: number;
@@ -35,6 +37,7 @@ interface AgedCustomerAnalysisFormData {
 export default function AgedCustomerAnalysisForm() {
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+  const { enqueueSnackbar } = useSnackbar();
 
   const [formData, setFormData] = useState<AgedCustomerAnalysisFormData>({
     endDate: "",
@@ -88,10 +91,29 @@ export default function AgedCustomerAnalysisForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!validate()) return;
 
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    try {
+      const blob = await generateAgedCustomerAnalysisReport({
+        endDate: formData.endDate,
+        from_customer: formData.customer === 'NoFilter' ? null : formData.customer,
+        to_customer: formData.customer === 'NoFilter' ? null : formData.customer,
+        currency: formData.currencyFilter === 'NoFilter' ? 'all' : formData.currencyFilter,
+        showAll: formData.suppressZeros === 'No' ? 'Yes' : 'No'
+      });
+      const url = window.URL.createObjectURL(new Blob([blob]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `aged_customer_analysis_${formData.endDate}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      enqueueSnackbar("Report generated successfully", { variant: "success" });
+    } catch (error) {
+      console.error("Failed to generate report:", error);
+      enqueueSnackbar("Failed to generate report", { variant: "error" });
+    }
   };
 
   if (loading) {

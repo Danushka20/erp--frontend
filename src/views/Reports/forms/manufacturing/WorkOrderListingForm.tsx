@@ -11,6 +11,7 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { getItems } from "../../../../api/Item/ItemApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getInventoryLocations, InventoryLocation } from "../../../../api/InventoryLocation/InventoryLocationApi";
 
 interface WorkOrderListingFormData {
@@ -75,11 +76,10 @@ export default function WorkOrderListingForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

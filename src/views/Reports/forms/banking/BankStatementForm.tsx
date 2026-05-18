@@ -10,6 +10,7 @@ import {
   useTheme,
   useMediaQuery,
 } from "@mui/material";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
 
 interface BankStatementFormData {
@@ -71,10 +72,9 @@ export default function BankStatementForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {

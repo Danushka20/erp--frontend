@@ -9,6 +9,8 @@ import { QueryClientProvider } from "@tanstack/react-query";
 import { OrganizationHeadSetter } from "../src/utils/index.html";
 import queryClient from "./state/queryClient.ts";
 import { AuthProvider } from "./context/AuthContext";
+import { MessageDialogProvider } from "./context/MessageDialogContext";
+import GlobalErrorHandler from "./components/GlobalErrorHandler";
 
 function App() {
   return (
@@ -18,10 +20,13 @@ function App() {
           <CssBaseline />
           <BrowserRouter basename="/erp">
             <AuthProvider>
-              <SnackbarProvider maxSnack={3} autoHideDuration={2500}>
-                <OrganizationHeadSetter />
-                <AppRoutes />
-              </SnackbarProvider>
+              <MessageDialogProvider>
+                <GlobalErrorHandler />
+                <SnackbarProvider maxSnack={3} autoHideDuration={2500}>
+                  <OrganizationHeadSetter />
+                  <AppRoutes />
+                </SnackbarProvider>
+              </MessageDialogProvider>
             </AuthProvider>
           </BrowserRouter>
         </ThemeProvider>

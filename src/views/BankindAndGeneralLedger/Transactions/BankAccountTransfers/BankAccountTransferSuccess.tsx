@@ -52,7 +52,7 @@ export default function BankAccountTransferSuccess() {
             variant="outlined"
             sx={{ width: '500px' }}
             onClick={() => {
-              navigate("/bankingandgeneralledger/transactions/gl-postings", { state: { reference } });
+              navigate("/bankingandgeneralledger/transactions/gl-postings", { state });
             }}
           >
             1. View the GL Postings for this transfer

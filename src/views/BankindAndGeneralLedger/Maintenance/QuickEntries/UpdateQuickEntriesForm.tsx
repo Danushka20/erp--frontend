@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useSnackbar } from "notistack";
+import { getQuickEntry, updateQuickEntry } from "../../../../api/QuickEntry/QuickEntryApi";
 import {
   Box,
   Stack,
@@ -26,6 +29,9 @@ interface QuickEntryFormData {
 }
 
 export default function UpdateQuickEntriesForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
   const [formData, setFormData] = useState<QuickEntryFormData>({
     name: "",
     description: "",
@@ -64,10 +70,35 @@ export default function UpdateQuickEntriesForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      console.log("Submitted Quick Entry:", formData);
-      alert("Quick Entry updated successfully!");
+  useEffect(() => {
+    if (!id) return;
+    getQuickEntry(Number(id)).then((row) => {
+      setFormData({
+        name: row.name ?? "",
+        description: row.description ?? "",
+        usage: row.usage ?? "",
+        entryType: row.entry_type ?? "",
+        baseAmountDescription: row.base_amount_description ?? "",
+        defaultBaseAmount: String(row.default_base_amount ?? 0),
+      });
+    });
+  }, [id]);
+
+  const handleSubmit = async () => {
+    if (!validate() || !id) return;
+    try {
+      await updateQuickEntry(Number(id), {
+        name: formData.name,
+        description: formData.description,
+        usage: formData.usage,
+        entry_type: formData.entryType,
+        base_amount_description: formData.baseAmountDescription,
+        default_base_amount: Number(formData.defaultBaseAmount) || 0,
+      });
+      enqueueSnackbar("Quick entry updated.", { variant: "success" });
+      navigate("/bankingandgeneralledger/maintenance/quick-entries");
+    } catch {
+      enqueueSnackbar("Failed to update quick entry.", { variant: "error" });
     }
   };
 

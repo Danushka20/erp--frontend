@@ -15,6 +15,9 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import theme from "../../../../theme";
+import { createQuickEntry } from "../../../../api/QuickEntry/QuickEntryApi";
+import { useNavigate } from "react-router-dom";
+import { useSnackbar } from "notistack";
 
 interface QuickEntryFormData {
   name: string;
@@ -26,6 +29,8 @@ interface QuickEntryFormData {
 }
 
 export default function AddQuickEntriesForm() {
+  const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
   const [formData, setFormData] = useState<QuickEntryFormData>({
     name: "",
     description: "",
@@ -64,10 +69,21 @@ export default function AddQuickEntriesForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      console.log("Submitted Quick Entry:", formData);
-      alert("Quick Entry added successfully!");
+  const handleSubmit = async () => {
+    if (!validate()) return;
+    try {
+      await createQuickEntry({
+        name: formData.name,
+        description: formData.description,
+        usage: formData.usage,
+        entry_type: formData.entryType,
+        base_amount_description: formData.baseAmountDescription,
+        default_base_amount: Number(formData.defaultBaseAmount) || 0,
+      });
+      enqueueSnackbar("Quick entry added.", { variant: "success" });
+      navigate("/bankingandgeneralledger/maintenance/quick-entries");
+    } catch {
+      enqueueSnackbar("Failed to add quick entry.", { variant: "error" });
     }
   };
 

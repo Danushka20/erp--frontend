@@ -24,30 +24,12 @@ import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import SearchBar from "../../../../components/SearchBar";
 import theme from "../../../../theme";
-
-// Mock API
-const getLanguages = async () => [
-  {
-    id: 1,
-    language: "en",
-    name: "English",
-    encoding: "UTF-8",
-    rtl: false,
-    installed: true,
-    available: true,
-    default: true,
-  },
-  {
-    id: 2,
-    language: "ar",
-    name: "Arabic",
-    encoding: "UTF-8",
-    rtl: true,
-    installed: true,
-    available: true,
-    default: false,
-  },
-];
+import {
+  deleteAppLanguage,
+  getAppLanguages,
+  updateAppLanguage,
+} from "../../../../api/Setup/AppSetupApi";
+import { useSnackbar } from "notistack";
 
 export default function LanguagesTable() {
   const [page, setPage] = useState(0);
@@ -56,9 +38,12 @@ export default function LanguagesTable() {
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
   const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
+
+  const load = () => getAppLanguages().then((data) => setLanguages(data));
 
   useEffect(() => {
-    getLanguages().then((data) => setLanguages(data));
+    load();
   }, []);
 
   const filteredData = useMemo(() => {
@@ -66,7 +51,7 @@ export default function LanguagesTable() {
     const lower = searchQuery.toLowerCase();
     return languages.filter(
       (l) =>
-        l.language.toLowerCase().includes(lower) ||
+        (l.code ?? l.language ?? "").toLowerCase().includes(lower) ||
         l.name.toLowerCase().includes(lower) ||
         l.encoding.toLowerCase().includes(lower) ||
         l.rtl.toString().toLowerCase().includes(lower) ||
@@ -90,8 +75,15 @@ export default function LanguagesTable() {
     setPage(0);
   };
 
-  const handleDelete = (id: number) => {
-    alert(`Delete language with id: ${id}`);
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Delete this language?")) return;
+    try {
+      await deleteAppLanguage(id);
+      enqueueSnackbar("Language deleted.", { variant: "success" });
+      load();
+    } catch {
+      enqueueSnackbar("Failed to delete language.", { variant: "error" });
+    }
   };
 
   const breadcrumbItems = [
@@ -177,7 +169,7 @@ export default function LanguagesTable() {
                 paginatedData.map((lang) => (
                   <TableRow key={lang.id} hover>
                     <TableCell>{lang.id}</TableCell>
-                    <TableCell>{lang.language}</TableCell>
+                    <TableCell>{lang.code ?? lang.language}</TableCell>
                     <TableCell>{lang.name}</TableCell>
                     <TableCell>{lang.encoding}</TableCell>
                     <TableCell>{lang.rtl ? "Yes" : "No"}</TableCell>

@@ -10,9 +10,9 @@ import {
   useTheme,
   useMediaQuery,
 } from "@mui/material";
-import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
-import { getInventoryLocations, InventoryLocation } from "../../../../api/InventoryLocation/InventoryLocationApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getLocations as getFixedAssetsLocations } from "../../../../api/FixedAssetsLocation/FixedAssetsLocationApi";
+import { getStockFaClasses } from "../../../../api/StockFaClass/StockFaClassesApi";
 
 interface FixedAssetsValuationFormData {
   endDate: string;
@@ -39,21 +39,18 @@ export default function FixedAssetsValuationForm() {
   });
 
   const [errors, setErrors] = useState<Partial<FixedAssetsValuationFormData>>({});
-  const [itemCategories, setItemCategories] = useState<any[]>([]);
-  const [locations, setLocations] = useState<InventoryLocation[]>([]);
+  const [faClasses, setFaClasses] = useState<any[]>([]);
   const [fixedAssetsLocations, setFixedAssetsLocations] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const [itemCategoriesData, locationsData, fixedAssetsLocationsData] = await Promise.all([
-          getItemCategories(),
-          getInventoryLocations(),
+        const [faClassesData, fixedAssetsLocationsData] = await Promise.all([
+          getStockFaClasses(),
           getFixedAssetsLocations(),
         ]);
-        setItemCategories(itemCategoriesData);
-        setLocations(locationsData);
+        setFaClasses(faClassesData);
         setFixedAssetsLocations(fixedAssetsLocationsData);
       } catch (error) {
         console.error("Failed to fetch data:", error);
@@ -79,10 +76,9 @@ export default function FixedAssetsValuationForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {
@@ -133,9 +129,9 @@ export default function FixedAssetsValuationForm() {
             onChange={handleChange}
           >
             <MenuItem value="NoFilter">All classes</MenuItem>
-            {itemCategories.map((category) => (
-              <MenuItem key={category.category_id} value={category.category_id}>
-                {category.description}
+            {faClasses.map((cls) => (
+              <MenuItem key={cls.fa_class_id} value={cls.fa_class_id}>
+                {cls.description}
               </MenuItem>
             ))}
           </TextField>

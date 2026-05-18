@@ -14,27 +14,52 @@ import {
   MenuItem,
   FormHelperText,
 } from "@mui/material";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { useSnackbar } from "notistack";
 import DatePickerComponent from "../../../../components/DatePickerComponent";
+import {
+  getVoidTransactionOptions,
+  voidTransaction,
+} from "../../../../api/VoidTransaction/VoidTransactionApi";
 
 interface VoidTransactionData {
-  transaction: string;
+  transactionKey: string;
   voidingDate: Date | null;
   memo: string;
 }
 
 export default function VoidTransaction() {
   const [formData, setFormData] = useState<VoidTransactionData>({
-    transaction: "",
-    voidingDate: null,
+    transactionKey: "",
+    voidingDate: new Date(),
     memo: "",
   });
-
   const [errors, setErrors] = useState<
     Partial<Record<keyof VoidTransactionData, string>>
   >({});
+  const { enqueueSnackbar } = useSnackbar();
 
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+
+  const { data: options = [], isLoading } = useQuery({
+    queryKey: ["void-transaction-options"],
+    queryFn: getVoidTransactionOptions,
+  });
+
+  const voidMutation = useMutation({
+    mutationFn: voidTransaction,
+    onSuccess: (data) => {
+      enqueueSnackbar(data?.message ?? "Transaction voided.", { variant: "success" });
+      setFormData({ transactionKey: "", voidingDate: new Date(), memo: "" });
+    },
+    onError: (err: { data?: { message?: string }; message?: string }) => {
+      enqueueSnackbar(
+        err?.data?.message ?? err?.message ?? "Failed to void transaction.",
+        { variant: "error" }
+      );
+    },
+  });
 
   const handleDateChange = (date: Date | null) => {
     setFormData({ ...formData, voidingDate: date });
@@ -49,80 +74,72 @@ export default function VoidTransaction() {
     setErrors({ ...errors, [name]: "" });
   };
 
-  const handleSelectChange = (e: any) => {
+  const handleSelectChange = (e: { target: { name?: string; value: unknown } }) => {
     const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-    setErrors({ ...errors, [name]: "" });
+    if (name) {
+      setFormData({ ...formData, [name]: value as string });
+      setErrors({ ...errors, [name]: "" });
+    }
   };
 
   const validate = () => {
     const newErrors: Partial<Record<keyof VoidTransactionData, string>> = {};
-    if (!formData.transaction.trim())
-      newErrors.transaction = "Transaction is required";
-    if (!formData.voidingDate)
+    if (!formData.transactionKey.trim()) {
+      newErrors.transactionKey = "Transaction is required";
+    }
+    if (!formData.voidingDate) {
       newErrors.voidingDate = "Voiding Date is required";
-
+    }
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
 
   const handleSubmit = () => {
-    if (validate()) {
-      console.log("Voided Transaction:", formData);
-      alert("Transaction voided successfully!");
-
-      // Example API call
-      // axios.post("/api/void-transaction", {
-      //   transaction: formData.transaction,
-      //   voidingDate: formData.voidingDate?.toISOString(),
-      //   memo: formData.memo,
-      // });
-    }
+    if (!validate()) return;
+    const [transType, transNo] = formData.transactionKey.split(":").map(Number);
+    voidMutation.mutate({
+      trans_type: transType,
+      trans_no: transNo,
+      voiding_date: formData.voidingDate!.toISOString().slice(0, 10),
+      memo: formData.memo || undefined,
+    });
   };
 
   return (
     <Stack alignItems="center" sx={{ mt: 4, px: isMobile ? 2 : 0 }}>
-      <Paper
-        sx={{
-          p: 3,
-          maxWidth: "600px",
-          width: "100%",
-          boxShadow: 2,
-          borderRadius: 2,
-        }}
-      >
-        <Typography
-          variant="h6"
-          sx={{ mb: 3, textAlign: isMobile ? "center" : "left" }}
-        >
+      <Paper sx={{ p: 3, maxWidth: "600px", width: "100%", boxShadow: 2, borderRadius: 2 }}>
+        <Typography variant="h6" sx={{ mb: 3, textAlign: isMobile ? "center" : "left" }}>
           Void Transaction
+        </Typography>
+        <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+          Voids posted GL transactions by creating reversing journal entries (FrontAccounting style).
         </Typography>
 
         <Stack spacing={2}>
-          {/* Transaction Dropdown */}
-          <FormControl
-            size="small"
-            fullWidth
-            error={!!errors.transaction}
-          >
+          <FormControl size="small" fullWidth error={!!errors.transactionKey}>
             <InputLabel>Transaction</InputLabel>
             <Select
-              name="transaction"
-              value={formData.transaction}
+              name="transactionKey"
+              value={formData.transactionKey}
               onChange={handleSelectChange}
               label="Transaction"
+              disabled={isLoading}
             >
               <MenuItem value="">-- Select Transaction --</MenuItem>
-              <MenuItem value="invoice001">Invoice #001</MenuItem>
-              <MenuItem value="invoice002">Invoice #002</MenuItem>
-              <MenuItem value="payment101">Payment #101</MenuItem>
+              {options.map((opt) => (
+                <MenuItem
+                  key={`${opt.trans_type}:${opt.trans_no}`}
+                  value={`${opt.trans_type}:${opt.trans_no}`}
+                >
+                  {opt.label} — {opt.reference}
+                </MenuItem>
+              ))}
             </Select>
-            {errors.transaction && (
-              <FormHelperText>{errors.transaction}</FormHelperText>
+            {errors.transactionKey && (
+              <FormHelperText>{errors.transactionKey}</FormHelperText>
             )}
           </FormControl>
 
-          {/* Voiding Date */}
           <DatePickerComponent
             value={formData.voidingDate}
             onChange={handleDateChange}
@@ -131,7 +148,6 @@ export default function VoidTransaction() {
             disableFuture
           />
 
-          {/* Memo */}
           <TextField
             label="Memo"
             name="memo"
@@ -154,14 +170,14 @@ export default function VoidTransaction() {
           }}
         >
           <Button onClick={() => window.history.back()}>Back</Button>
-
           <Button
             variant="contained"
             fullWidth={isMobile}
             sx={{ backgroundColor: "var(--pallet-blue)" }}
             onClick={handleSubmit}
+            disabled={voidMutation.isPending}
           >
-            Void Transaction
+            {voidMutation.isPending ? "Voiding…" : "Void Transaction"}
           </Button>
         </Box>
       </Paper>

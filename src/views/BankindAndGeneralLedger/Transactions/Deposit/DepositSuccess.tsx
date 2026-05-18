@@ -52,8 +52,7 @@ export default function DepositSuccess() {
             variant="outlined"
             sx={{ width: '500px' }}
             onClick={() => {
-              // Navigate to GL postings view - pass reference so GL view can filter
-              navigate("/bankingandgeneralledger/transactions/gl-postings", { state: { reference } });
+              navigate("/bankingandgeneralledger/transactions/gl-postings", { state });
             }}
           >
             1. View the GL Postings for this deposit
@@ -62,7 +61,7 @@ export default function DepositSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
-            onClick={() => navigate("/bankingandgeneralledger/transactions/bankingandgeneralledger-order-entry")}
+            onClick={() => navigate("/bankingandgeneralledger/transactions/deposits")}
           >
             2. Enter another deposit
           </Button>

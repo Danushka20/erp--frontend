@@ -26,7 +26,11 @@ import { useQuery } from "@tanstack/react-query";
 import PageTitle from "../../../../components/PageTitle";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import theme from "../../../../theme";
-import { getWorkOrderById } from "../../../../api/WorkOrders/WorkOrderApi";
+import { getWorkOrderById, updateWorkOrder } from "../../../../api/WorkOrders/WorkOrderApi";
+import { createWoIssue, getWoIssues } from "../../../../api/WorkOrders/WOIssuesApi";
+import { createWoIssueItem } from "../../../../api/WorkOrders/WOIssueItemsApi";
+import { createStockMove } from "../../../../api/StockMoves/StockMovesApi";
+import { useSnackbar } from "notistack";
 import { getItems } from "../../../../api/Item/ItemApi";
 import { getItemUnits } from "../../../../api/ItemUnit/ItemUnitApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
@@ -36,6 +40,8 @@ import { getInventoryLocations } from "../../../../api/InventoryLocation/Invento
 export default function IssueWorkOrder() {
   const navigate = useNavigate();
   const location = useLocation();
+  const { enqueueSnackbar } = useSnackbar();
+  const [processing, setProcessing] = useState(false);
   const idFromState = (location.state as any)?.id ?? null;
 
   const { data: items = [] } = useQuery({ queryKey: ["items"], queryFn: getItems });
@@ -201,23 +207,81 @@ export default function IssueWorkOrder() {
     return rec ? (rec.location_name ?? String(locCode)) : String(locCode ?? "");
   };
 
-  const handleIssue = () => {
-    // validate at least one item present with quantity > 0
-    const validItems = rows.filter(r => r.stockId && Number(r.quantity) > 0);
+  const handleIssue = async () => {
+    const validItems = rows.filter((r) => r.stockId && Number(r.quantity) > 0);
     if (validItems.length === 0) {
       setRowError("Add at least one item with quantity before processing issue.");
       return;
     }
-
-    // Basic validation for form
     if (!fromLocationState) {
       setRowError("Select From Location.");
       return;
     }
+    if (!idFromState || !woRecord) {
+      setRowError("Work order not loaded.");
+      return;
+    }
 
-    // TODO: implement backend issue processing (create stock moves, update WO requirements, audit)
-    console.log({ issueDate, fromLocation: fromLocationState, toWorkCentre, issueReference, issueType, issueMemo, items: validItems });
-    navigate("/manufacturing/transactions/outstanding-work-orders");
+    setProcessing(true);
+    setRowError("");
+    try {
+      const existingIssues = await getWoIssues();
+      const nextIssueNo =
+        (Array.isArray(existingIssues) ? existingIssues : []).reduce(
+          (max: number, row: { issue_no?: number }) =>
+            Math.max(max, Number(row.issue_no) || 0),
+          0
+        ) + 1;
+
+      await createWoIssue({
+        issue_no: nextIssueNo,
+        workorder_id: Number(idFromState),
+        reference: issueReference || `WO-ISSUE-${nextIssueNo}`,
+        issue_date: issueDate,
+        loc_code: String(fromLocationState),
+        work_centre: toWorkCentre ? Number(toWorkCentre) : null,
+      });
+
+      const moveSign = issueType === "return" ? 1 : -1;
+
+      for (const item of validItems) {
+        const qty = Number(item.quantity);
+        await createWoIssueItem({
+          stock_id: String(item.stockId),
+          issue_id: nextIssueNo,
+          qty_issued: qty,
+          unit_cost: Number(item.price) || 0,
+        });
+
+        await createStockMove({
+          trans_no: nextIssueNo,
+          stock_id: String(item.stockId),
+          type: 28,
+          loc_code: String(fromLocationState),
+          tran_date: issueDate,
+          price: Number(item.price) || 0,
+          reference: issueReference || `WO-ISSUE-${nextIssueNo}`,
+          qty: moveSign * Math.abs(qty),
+          standard_cost: Number(item.price) || 0,
+        } as never);
+      }
+
+      const totalQty = validItems.reduce((s, r) => s + Number(r.quantity), 0);
+      const currentIssued = Number(woRecord.units_issued ?? 0);
+      await updateWorkOrder(Number(idFromState), {
+        ...woRecord,
+        units_issued: currentIssued + totalQty,
+      });
+
+      enqueueSnackbar("Work order issue processed.", { variant: "success" });
+      navigate("/manufacturing/transactions/outstanding-work-orders");
+    } catch (err) {
+      console.error(err);
+      enqueueSnackbar("Failed to process work order issue.", { variant: "error" });
+      setRowError("Failed to process issue. Check stock and work order data.");
+    } finally {
+      setProcessing(false);
+    }
   };
 
   const breadcrumbItems = [
@@ -427,7 +491,9 @@ export default function IssueWorkOrder() {
                 </Grid>
 
                 <Grid item xs={12} sx={{ display: "flex", justifyContent: "flex-end", gap: 1 }}>
-                  <Button variant="contained" color="primary" onClick={handleIssue}>Process Issue</Button>
+                  <Button variant="contained" color="primary" onClick={handleIssue} disabled={processing}>
+                    {processing ? "Processing…" : "Process Issue"}
+                  </Button>
                 </Grid>
               </Grid>
             </Paper>

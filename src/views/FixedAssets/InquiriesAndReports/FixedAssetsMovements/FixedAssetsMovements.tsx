@@ -30,10 +30,10 @@ import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import DatePickerComponent from "../../../../components/DatePickerComponent";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
 import { getLocations } from "../../../../api/FixedAssetsLocation/FixedAssetsLocationApi";
 import { getItems } from "../../../../api/Item/ItemApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
+import { searchFixedAssetMovements } from "../../../../api/FixedAssetsInquiry/FixedAssetsInquiryApi";
 
 interface ItemTransactionProps {
     itemId?: string | number;
@@ -55,88 +55,64 @@ export default function FixedAssetsMovements({ itemId }: ItemTransactionProps) {
     const [categories, setCategories] = useState<any[]>([]);
     const [selectedItem, setSelectedItem] = useState<string | number>("");
     const [showInactive, setShowInactive] = useState<boolean>(false);
+    const [loading, setLoading] = useState(false);
+    const [locNameMap, setLocNameMap] = useState<Map<string, string>>(new Map());
 
     const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
     const navigate = useNavigate();
 
-    // Fetch data from stock_moves
-    useEffect(() => {
-        const fetchTransactions = async () => {
-            try {
-                const stockMoves: any[] = await getStockMoves();
-                // Fetch fixed assets locations map so we can display friendly names
-                const faLocs: any[] = await getLocations();
-                const faMap = new Map<string, string>();
-                faLocs.forEach((l) => {
-                    if (l.locationCode) faMap.set(String(l.locationCode), l.locationName);
-                });
-
-                // If itemId provided, filter by stock_id
-                const filteredMoves = itemId
-                    ? stockMoves.filter((m) => String(m.stock_id) === String(itemId))
-                    : stockMoves;
-
-                // Sort by tran_date ascending so running QOH makes sense
-                filteredMoves.sort((a: any, b: any) => {
-                    const da = new Date(a.tran_date || a.tranDate || a.date || 0).getTime();
-                    const db = new Date(b.tran_date || b.tranDate || b.date || 0).getTime();
-                    return da - db;
-                });
-
-                // Maintain running QOH per stock id so Quantity on Hand is correct when transactions include many items
-                const qohByStock = new Map<string, number>();
-                const mapped = filteredMoves.map((m: any, idx: number) => {
-                    const qty = Number(m.qty) || 0;
-                    const quantityIn = qty > 0 ? qty : 0;
-                    const quantityOut = qty < 0 ? Math.abs(qty) : 0;
-
-                    // determine stock identifier for per-stock running totals
-                    const stockIdRaw = m.stock_id ?? m.stock?.stock_id ?? m.stockmaster_id ?? m.stock_master_id ?? m.stockId ?? m.stock;
-                    const stockKey = stockIdRaw !== undefined && stockIdRaw !== null ? String(stockIdRaw) : `__idx_${idx}`;
-
-                    const prev = qohByStock.get(stockKey) || 0;
-                    const newQoh = prev + qty;
-                    qohByStock.set(stockKey, newQoh);
-
-                    const locCode = m.loc_code ?? m.locCode ?? m.location_code ?? m.loc?.loc_code ?? "";
-                    // Prefer fixed assets locations lookup for friendly name
-                    const locName = faMap.get(String(locCode)) ?? m.location_name ?? m.location ?? m.loc?.location_name ?? "";
-                    const tranDate = m.tran_date ?? m.tranDate ?? m.date ?? "";
-
-                    return {
-                        id: m.id ?? m.stockmove_id ?? idx,
-                        type: m.type ?? String(m.type) ?? "",
-                        number: m.trans_no ?? m.id ?? "",
-                        reference: m.reference ?? "",
-                        loc_code: locCode,
-                        location_name: locName,
-                        date: tranDate,
-                        detail: m.detail ?? m.memo ?? m.description ?? "",
-                        quantityIn,
-                        quantityOut,
-                        quantityOnHand: newQoh,
-                        _raw: m,
-                    };
-                });
-
-                // Keep oldest-first ordering (mapped is sorted ascending by date)
-                setTransactions(mapped);
-            } catch (err) {
-                console.error("Failed to fetch stock moves:", err);
-                setTransactions([]);
-            }
-        };
-
-        fetchTransactions();
-    }, [itemId]);
+    const loadMovements = async () => {
+        const idToMatch = selectedItem || itemId;
+        if (!idToMatch) {
+            alert("Please select a fixed asset");
+            return;
+        }
+        setLoading(true);
+        try {
+            const data = await searchFixedAssetMovements({
+                stockId: String(idToMatch),
+                location: filters.location || undefined,
+                fromDate: filters.fromDate
+                    ? filters.fromDate.toISOString().split("T")[0]
+                    : undefined,
+                toDate: filters.toDate ? filters.toDate.toISOString().split("T")[0] : undefined,
+            });
+            const mapped = (data || []).map((m: any) => ({
+                id: m.id,
+                type: m.type ?? "",
+                number: m.number ?? "",
+                reference: m.reference ?? "",
+                loc_code: m.loc_code ?? "",
+                location_name: locNameMap.get(String(m.loc_code)) ?? m.loc_code ?? "",
+                date: m.date ?? "",
+                detail: m.detail ?? "",
+                quantityIn: m.quantityIn ?? 0,
+                quantityOut: m.quantityOut ?? 0,
+                quantityOnHand: m.quantityOnHand ?? 0,
+                _raw: m,
+            }));
+            setTransactions(mapped);
+            setPage(0);
+        } catch (err) {
+            console.error("Failed to fetch FA movements:", err);
+            setTransactions([]);
+            alert("Failed to load fixed asset movements");
+        } finally {
+            setLoading(false);
+        }
+    };
 
     // Fetch fixed assets locations (to display friendly names in dropdown)
     useEffect(() => {
         const fetchFixedAssetsLocations = async () => {
             try {
                 const faLocs = await getLocations();
-                // faLocs expected to be array of fixed assets locations
                 setLocations(faLocs || []);
+                const faMap = new Map<string, string>();
+                (faLocs || []).forEach((l: any) => {
+                    if (l.locationCode) faMap.set(String(l.locationCode), l.locationName);
+                });
+                setLocNameMap(faMap);
             } catch (err) {
                 console.error("Failed to fetch fixed assets locations:", err);
                 setLocations([]);
@@ -151,7 +127,10 @@ export default function FixedAssetsMovements({ itemId }: ItemTransactionProps) {
         const fetchItemsAndCategories = async () => {
             try {
                 const [fetchedItems, fetchedCategories] = await Promise.all([getItems(), getItemCategories()]);
-                setItems(fetchedItems || []);
+                const faOnly = (fetchedItems || []).filter(
+                    (i: any) => Number(i.mb_flag) === 4 && (showInactive || !i.inactive)
+                );
+                setItems(faOnly);
                 setCategories(fetchedCategories || []);
             } catch (err) {
                 console.error("Failed to fetch items/categories:", err);
@@ -161,7 +140,11 @@ export default function FixedAssetsMovements({ itemId }: ItemTransactionProps) {
         };
 
         fetchItemsAndCategories();
-    }, []);
+    }, [showInactive]);
+
+    useEffect(() => {
+        if (itemId) setSelectedItem(itemId);
+    }, [itemId]);
 
     const handleFilterChange = (e: React.ChangeEvent<HTMLInputElement>) => {
         const { name, value } = e.target;
@@ -172,32 +155,7 @@ export default function FixedAssetsMovements({ itemId }: ItemTransactionProps) {
         setFilters({ ...filters, [name]: date });
     };
 
-    // Filtered data
-    const filteredData = useMemo(() => {
-        // Require an item selection (either via selectedItem dropdown or incoming itemId prop)
-        const idToMatch = selectedItem || itemId;
-        if (!idToMatch) return [] as any[];
-
-        return transactions.filter((txn) => {
-            // Location filter: exact match on loc_code (or show all when empty)
-            const matchesLocation = !filters.location || String(txn.loc_code ?? txn._raw?.loc_code ?? txn.location) === String(filters.location);
-
-            // Item filter: match transactions by stock id fields
-            const rawStockId = txn._raw?.stock_id ?? txn._raw?.stock?.stock_id ?? txn._raw?.stockmaster_id ?? txn._raw?.stock_master_id;
-            const matchesItem = String(rawStockId) === String(idToMatch);
-
-            const normalize = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
-
-            const txnDateRaw = txn.date ?? txn._raw?.tran_date ?? txn._raw?.tranDate ?? txn._raw?.date;
-            const txnDate = txnDateRaw ? new Date(txnDateRaw) : null;
-
-            const matchesFromDate = !filters.fromDate || (txnDate && normalize(txnDate) >= normalize(filters.fromDate));
-
-            const matchesToDate = !filters.toDate || (txnDate && normalize(txnDate) <= normalize(filters.toDate));
-
-            return matchesLocation && matchesFromDate && matchesToDate && matchesItem;
-        });
-    }, [transactions, filters, selectedItem, itemId]);
+    const filteredData = useMemo(() => transactions, [transactions]);
 
     const paginatedData = useMemo(() => {
         if (rowsPerPage === -1) return filteredData;
@@ -394,6 +352,9 @@ export default function FixedAssetsMovements({ itemId }: ItemTransactionProps) {
                     value={filters.toDate}
                     onChange={(date) => handleDateChange("toDate", date)}
                 />
+                <Button variant="contained" onClick={loadMovements} disabled={loading}>
+                    {loading ? "Loading..." : "Search"}
+                </Button>
             </Stack>
 
             <Stack sx={{ alignItems: "center" }}>

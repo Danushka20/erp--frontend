@@ -25,6 +25,8 @@ import { useQuery } from "@tanstack/react-query";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
+import DimensionSelect from "../../../../components/DimensionSelect";
 
 interface Row {
   id: number;
@@ -46,6 +48,8 @@ export default function GLInquiry() {
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Fetch GL accounts for Account dropdown
   const { data: chartMasters = [] } = useQuery({
@@ -92,49 +96,43 @@ export default function GLInquiry() {
   const [amountMax, setAmountMax] = useState("");
   const [openAccountSelect, setOpenAccountSelect] = useState(false);
 
-  // dummy rows
-  const today = new Date().toISOString().split("T")[0];
-  const rows: Row[] = [
-    {
-      id: 1,
-      type: "Payment",
-      number: "PAY-001",
-      reference: "REF-001",
-      date: today,
-      account: "1000 - Cash",
-      dimension: "Main",
-      personItem: "Acme Corporation",
-      debit: "1500.00",
-      credit: "",
-      memo: "Invoice payment"
-    },
-    {
-      id: 2,
-      type: "Deposit",
-      number: "DEP-001",
-      reference: "REF-002",
-      date: today,
-      account: "2000 - Accounts Receivable",
-      dimension: "Sales",
-      personItem: "Beta Ltd",
-      debit: "",
-      credit: "2500.00",
-      memo: "Customer deposit"
-    },
-    {
-      id: 3,
-      type: "Transfer",
-      number: "TRF-001",
-      reference: "REF-003",
-      date: today,
-      account: "3000 - Inventory",
-      dimension: "Warehouse",
-      personItem: "Internal Transfer",
-      debit: "500.00",
-      credit: "",
-      memo: "Bank transfer"
-    },
-  ];
+  const handleShow = async () => {
+    setIsLoading(true);
+    try {
+      const response = await api.post("/api/gl-trans/search", {
+        selectedAccount,
+        fromDate,
+        toDate,
+        dimension,
+        memo,
+        amountMin,
+        amountMax,
+      });
+
+      const transformedRows: Row[] = response.data.map((item: any, index: number) => ({
+        id: index,
+        type: item.type || "",
+        number: item.number || "",
+        reference: item.reference || "",
+        date: item.date || "",
+        account: item.account || "",
+        dimension: item.dimension || "",
+        personItem: item.personItem || "",
+        debit: item.debit?.toString() || "0",
+        credit: item.credit?.toString() || "0",
+        memo: item.memo || "",
+      }));
+
+      setRows(transformedRows);
+      setPage(0);
+    } catch (error: any) {
+      console.error("GL search failed:", error);
+      setRows([]);
+      alert(error?.response?.data?.message || "GL inquiry search failed. Check that gl_trans has posted data.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -234,12 +232,11 @@ export default function GLInquiry() {
           </Grid>
 
           <Grid item xs={12} sm={3}>
-            <TextField
-              fullWidth
-              size="small"
+            <DimensionSelect
               label="Dimension"
               value={dimension}
-              onChange={(e) => setDimension(e.target.value)}
+              onChange={setDimension}
+              emptyLabel="All dimensions"
             />
           </Grid>
 
@@ -277,10 +274,11 @@ export default function GLInquiry() {
           <Grid item xs={12} sm={3}>
             <Button
               variant="contained"
-              onClick={() => console.log("GL Inquiry search", { selectedAccount, fromDate, toDate, dimension, memo, amountMin, amountMax })}
+              onClick={handleShow}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Show
+              {isLoading ? "Loading..." : "Show"}
             </Button>
           </Grid>
         </Grid>
@@ -340,3 +338,4 @@ export default function GLInquiry() {
     </Stack>
   );
 }
+

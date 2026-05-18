@@ -1,54 +1,31 @@
-import axios from "axios";
+import api from "../apiClient";
 
-const API_URL = "http://127.0.0.1:8000/api/dimension-tags"; 
+const API_URL = "/api/dimension-tags";
 
-export const createTag = async (tagData: any) => {
-  try {
-    const response = await axios.post(API_URL, tagData);
-    return response.data;
-  } catch (error: any) {
-    console.error(error.response?.data || error);
-    throw error.response?.data || error;
-  }
+export const createTag = async (tagData: { tagName: string; tagDescription?: string }) => {
+  const response = await api.post(API_URL, tagData);
+  return response.data;
 };
 
 export const getTags = async () => {
-  try {
-    const response = await axios.get(API_URL);
-    return response.data;
-  } catch (error: any) {
-    console.error(error.response?.data || error);
-    throw error.response?.data || error;
-  }
+  const response = await api.get(API_URL);
+  return response.data;
 };
 
 export const getTag = async (id: string | number) => {
-  try {
-    const response = await axios.get(`${API_URL}/${id}`);
-    return response.data;
-  } catch (error: any) {
-    console.error(error.response?.data || error);
-    throw error.response?.data || error;
-  }
+  const response = await api.get(`${API_URL}/${id}`);
+  return response.data;
 };
 
-export const updateTag = async (id: string | number, tagData: any) => {
-  try {
-    const response = await axios.put(`${API_URL}/${id}`, tagData);
-    return response.data;
-  } catch (error: any) {
-    console.error(error.response?.data || error);
-    throw error.response?.data || error;
-  }
+export const updateTag = async (
+  id: string | number,
+  tagData: { tagName: string; tagDescription?: string }
+) => {
+  const response = await api.put(`${API_URL}/${id}`, tagData);
+  return response.data;
 };
 
 export const deleteTag = async (id: string | number) => {
-  try {
-    const response = await axios.delete(`${API_URL}/${id}`);
-    return response.data;
-  } catch (error: any) {
-    console.error(error.response?.data || error);
-    throw error.response?.data || error;
-  }
+  const response = await api.delete(`${API_URL}/${id}`);
+  return response.data;
 };
-

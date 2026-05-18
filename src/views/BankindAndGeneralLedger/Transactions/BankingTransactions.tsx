@@ -30,13 +30,13 @@ function BankingTransactions() {
       text: "PAYMENTS",
       change: +36,
       icon: <RequestQuoteIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
-      path: "/bankingandgeneralledger/transactions/bankingandgeneralledger-quotation-entry",
+      path: "/bankingandgeneralledger/transactions/payments",
     },
     {
       text: "DEPOSITS",
       change: -14,
       icon: <ShoppingCartIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
-      path: "/bankingandgeneralledger/transactions/bankingandgeneralledger-order-entry",
+      path: "/bankingandgeneralledger/transactions/deposits",
     },
     {
       text: "BANK ACCOUNT TRANSFERS",

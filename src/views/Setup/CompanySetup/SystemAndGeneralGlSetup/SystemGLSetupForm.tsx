@@ -23,6 +23,9 @@ import { getTaxAlgorithms } from "../../../../api/TaxAlgorithm/TaxAlgorithmApi";
 import { getGlTypes } from "../../../../api/GlType/GlTypeApi";
 import { getInvoiceIdentifications } from "../../../../api/InvoiceIdentification/InvoiceIdentificationApi";
 import { getDepreciationPeriods } from "../../../../api/DepreciationPeriod/DepreciationPeriodApi";
+import { getSysPrefs, bulkUpdateSysPrefs, SysPref } from "../../../../api/OrganizationSettings/SysPrefsApi";
+import { useQueryClient } from "@tanstack/react-query";
+import { useSnackbar } from "notistack";
 
 interface SystemGLSetupFormData {
   [key: string]: string;
@@ -30,6 +33,8 @@ interface SystemGLSetupFormData {
 
 export default function SystemGLSetupForm() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
+  const { enqueueSnackbar } = useSnackbar();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("sm"));
 
   const [formData, setFormData] = useState<SystemGLSetupFormData>({
@@ -95,8 +100,20 @@ export default function SystemGLSetupForm() {
   const { data: taxAlgorithms = [] } = useQuery({ queryKey: ['taxAlgorithms'], queryFn: async () => (await getTaxAlgorithms()).data });
   const { data: invoiceIdentifications = [] } = useQuery({ queryKey: ['invoiceIdentifications'], queryFn: async () => (await getInvoiceIdentifications()).data });
   const { data: depreciationPeriods = [] } = useQuery({ queryKey: ['depreciationPeriods'], queryFn: async () => (await getDepreciationPeriods()).data });
-  const { data: glTypes = [] } = useQuery({ queryKey: ['glTypes'], queryFn: async () => (await getGlTypes()).data });
+  const { data: glTypes = [] } = useQuery({ queryKey: ['glTypes'], queryFn: async () => (await getGlTypes()).data });  const { data: sysPrefs = [] } = useQuery({ queryKey: ['sysPrefs'], queryFn: getSysPrefs });
 
+  useEffect(() => {
+    if (sysPrefs.length === 0) return;
+    setFormData((prev) => {
+      const next = { ...prev };
+      sysPrefs.forEach((pref: SysPref) => {
+        if (Object.prototype.hasOwnProperty.call(next, pref.name)) {
+          next[pref.name] = pref.value ?? "";
+        }
+      });
+      return next;
+    });
+  }, [sysPrefs]);
   useEffect(() => {
       const fetchChartMasters = async () => {
         try {
@@ -109,6 +126,31 @@ export default function SystemGLSetupForm() {
       fetchChartMasters();
     }, []);
 
+  const getAccountOptions = () => {
+    // Group chart masters by account_type
+    const groupedAccounts: { [key: string]: any[] } = {};
+    chartMasters.forEach((acc) => {
+      const type = acc.account_type || "Unknown";
+      if (!groupedAccounts[type]) groupedAccounts[type] = [];
+      groupedAccounts[type].push(acc);
+    });
+
+    // Create grouped menu items with headers
+    return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
+      const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
+      return [
+        <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
+        ...accounts.map((acc) => (
+          <MenuItem key={acc.account_code} value={acc.account_code}>
+            <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
+              {acc.account_code} - {acc.account_name}
+            </Stack>
+          </MenuItem>
+        )),
+      ];
+    });
+  };
+
   const sectionPairs = [
     {
       left: {
@@ -116,102 +158,10 @@ export default function SystemGLSetupForm() {
         fields: [
           { name: "pastDueDaysInterval", label: "Past Due Days Interval" },
           { name: "accountType", label: "Account Type", select: true, options: glTypes.map((gt: any) => ({ value: gt.id.toString(), label: gt.type })) },
-          { name: "retainedEarnings", label: "Retained Earnings", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "profitLossYear", label: "Profit/Loss Year", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code} - {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "exchangeVariancesAccount", label: "Exchange Variances Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code} - {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "bankChargesAccount", label: "Bank Charges Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "retainedEarnings", label: "Retained Earnings", select: true, options: getAccountOptions },
+          { name: "profitLossYear", label: "Profit/Loss Year", select: true, options: getAccountOptions },
+          { name: "exchangeVariancesAccount", label: "Exchange Variances Account", select: true, options: getAccountOptions },
+          { name: "bankChargesAccount", label: "Bank Charges Account", select: true, options: getAccountOptions },
           { name: "taxAlgorithm", label: "Tax Algorithm", select: true, options: taxAlgorithms.map((alg: any) => ({ value: alg.id.toString(), label: alg.name })) },
         ],
       },
@@ -229,155 +179,17 @@ export default function SystemGLSetupForm() {
           { name: "accumulateBatchShipping", label: "Accumulate Batch Shipping", type: 'checkbox' },
           { name: "printItemImageOnQuote", label: "Print Item Image on Quote", type: 'checkbox' },
           { name: "legalTextOnInvoice", label: "Legal Text on Invoice" },
-          { name: "shippingChargedAccount", label: "Shipping Charged Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "deferredIncomeAccount", label: "Deferred Income Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "shippingChargedAccount", label: "Shipping Charged Account", select: true, options: getAccountOptions },
+          { name: "deferredIncomeAccount", label: "Deferred Income Account", select: true, options: getAccountOptions },
         ],
       },
       right: {
         title: "Customers & Sales Defaults",
         fields: [
-          { name: "receivableAccount", label: "Receivable Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "salesAccount", label: "Sales Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "salesDiscountAccount", label: "Sales Discount Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "promptPaymentDiscountAccount", label: "Prompt Payment Discount Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "receivableAccount", label: "Receivable Account", select: true, options: getAccountOptions },
+          { name: "salesAccount", label: "Sales Account", select: true, options: getAccountOptions },
+          { name: "salesDiscountAccount", label: "Sales Discount Account", select: true, options: getAccountOptions },
+          { name: "promptPaymentDiscountAccount", label: "Prompt Payment Discount Account", select: true, options: getAccountOptions },
           { name: "quoteValidDays", label: "Quote Valid Days" },
           { name: "deliveryRequiredBy", label: "Delivery Required By" },
         ],
@@ -394,78 +206,9 @@ export default function SystemGLSetupForm() {
       right: {
         title: "Suppliers & Purchasing Defaults",
         fields: [
-          { name: "payableAccount", label: "Payable Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "purchaseDiscountAccount", label: "Purchase Discount Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "grnClearingAccount", label: "GRN Clearing Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "payableAccount", label: "Payable Account", select: true, options: getAccountOptions },
+          { name: "purchaseDiscountAccount", label: "Purchase Discount Account", select: true, options: getAccountOptions },
+          { name: "grnClearingAccount", label: "GRN Clearing Account", select: true, options: getAccountOptions },
           { name: "receivalRequiredBy", label: "Receival Required By" },
           { name: "showPOItemCodes", label: "Show PO Item Codes", type: 'checkbox' },
         ],
@@ -484,126 +227,11 @@ export default function SystemGLSetupForm() {
       right: {
         title: "Item Defaults",
         fields: [
-          { name: "itemSalesAccount", label: "Sales Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "inventoryAccount", label: "Inventory Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "cogsAccount", label: "C.O.G.S. Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "inventoryAdjustmentsAccount", label: "Inventory Adjustments Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
-          { name: "wipAccount", label: "WIP Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "itemSalesAccount", label: "Sales Account", select: true, options: getAccountOptions },
+          { name: "inventoryAccount", label: "Inventory Account", select: true, options: getAccountOptions },
+          { name: "cogsAccount", label: "C.O.G.S. Account", select: true, options: getAccountOptions },
+          { name: "inventoryAdjustmentsAccount", label: "Inventory Adjustments Account", select: true, options: getAccountOptions },
+          { name: "wipAccount", label: "WIP Account", select: true, options: getAccountOptions },
         ],
       },
     },
@@ -611,30 +239,7 @@ export default function SystemGLSetupForm() {
       left: {
         title: "Fixed Assets Defaults",
         fields: [
-          { name: "lossOnAssetDisposalAccount", label: "Loss on Asset Disposal Account", select: true, options: (() => {
-            // Group chart masters by account_type
-            const groupedAccounts: { [key: string]: any[] } = {};
-            chartMasters.forEach((acc) => {
-              const type = acc.account_type || "Unknown";
-              if (!groupedAccounts[type]) groupedAccounts[type] = [];
-              groupedAccounts[type].push(acc);
-            });
-
-            // Create grouped menu items with headers
-            return Object.entries(groupedAccounts).flatMap(([typeKey, accounts]) => {
-              const typeText = accountTypeMap[Number(typeKey)] || "Unknown";
-              return [
-                <ListSubheader key={`header-${typeKey}`}>{typeText}</ListSubheader>,
-                ...accounts.map((acc) => (
-                  <MenuItem key={acc.account_code} value={acc.account_code}>
-                    <Stack direction="row" justifyContent="space-between" sx={{ width: "100%" }}>
-                      {acc.account_code}- {acc.account_name}
-                    </Stack>
-                  </MenuItem>
-                )),
-              ];
-            });
-          }) },
+          { name: "lossOnAssetDisposalAccount", label: "Loss on Asset Disposal Account", select: true, options: getAccountOptions },
           { name: "depreciationPeriod", label: "Depreciation Period", select: true, options: depreciationPeriods.map((dp: any) => ({ value: dp.id.toString(), label: dp.name })) },
         ],
       },
@@ -651,23 +256,40 @@ export default function SystemGLSetupForm() {
 
   const isNumber = (value: string) => !isNaN(Number(value));
 
+  const requiredGlAccounts = [
+    "receivableAccount",
+    "payableAccount",
+    "salesAccount",
+    "inventoryAccount",
+    "cogsAccount",
+    "retainedEarnings",
+    "grnClearingAccount",
+    "lossOnAssetDisposalAccount",
+  ];
+
   const validateForm = (data: SystemGLSetupFormData) => {
     const errors: Partial<SystemGLSetupFormData> = {};
-    Object.keys(data).forEach((key) => {
-      if (!data[key]) errors[key] = "Required";
+    requiredGlAccounts.forEach((key) => {
+      if (!data[key]?.trim()) errors[key] = "Required";
     });
-    // Numeric fields validation
-    ["pastDueDaysInterval", "defaultCreditLimit", "quoteValidDays"].forEach((key) => {
+    ["pastDueDaysInterval", "defaultCreditLimit", "quoteValidDays", "deliveryRequiredBy", "dimensionRequiredByAfter"].forEach((key) => {
       if (data[key] && !isNumber(data[key])) errors[key] = "Must be a number";
     });
     return errors;
   };
 
-  const handleSubmit = () => {
+  const handleSubmit = async () => {
     const validationErrors = validateForm(formData);
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length === 0) {
-      console.log("Form valid, sending to backend:", formData);
+      try {
+        await bulkUpdateSysPrefs(formData);
+        await queryClient.invalidateQueries({ queryKey: ["sysPrefs"] });
+        enqueueSnackbar("System configurations updated successfully", { variant: "success" });
+      } catch (error) {
+        enqueueSnackbar("Failed to update system configurations", { variant: "error" });
+        console.error("Update error:", error);
+      }
     }
   };
 

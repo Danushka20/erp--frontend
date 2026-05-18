@@ -25,7 +25,9 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
-import { createStockMove, getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { postBankingDeposit, mapFormLines } from "../../../../api/Banking/BankingTransactionApi";
+import useBankBalance from "../../../../hooks/useBankBalance";
 import useCurrentUser from "../../../../hooks/useCurrentUser";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
 import Breadcrumb from "../../../../components/BreadCrumb";
@@ -119,8 +121,15 @@ export default function Deposits() {
   const [location, setLocation] = useState("");
   const [payTo, setPayTo] = useState("");
   const [fromField, setFromField] = useState("");
+  const { data: bankBalanceData } = useBankBalance(fromField || null);
+  const bankBalanceDisplay =
+    fromField && bankBalanceData
+      ? Number(bankBalanceData.book_balance).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : "";
   const [toTheOrderOf, setToTheOrderOf] = useState("");
-  const [bankBalance, setBankBalance] = useState("");
   const [date, setDate] = useState<string>(
     new Date().toISOString().split("T")[0]
   );
@@ -231,37 +240,60 @@ export default function Deposits() {
     setSaveSuccess(false);
 
     try {
-      const payload = {
-        payTo,
-        from: fromField,
-        reference,
-        toTheOrderOf,
-        bankBalance,
-        date,
-        lines: rows.map((r: any) => ({
-          accountCode: r.accountCode,
+      const linePayload = rows
+        .filter((r: any) => r.selectedAccountCode && r.amount)
+        .map((r: any) => ({
+          accountCode: r.selectedAccountCode || r.accountCode,
           accountDescription: r.accountDescription,
           dimension: r.dimension,
           amount: r.amount,
           memo: r.memo,
-        })),
-      };
+          selectedAccountCode: r.selectedAccountCode,
+        }));
 
-      console.log("Prepared deposit payload:", payload);
-      // Navigate to success page
-      navigate("/bankingandgeneralledger/transactions/bankingandgeneralledger-order-entry/success", {
+      const totalAmount = linePayload.reduce(
+        (sum: number, r: { amount: string }) => sum + (parseFloat(r.amount) || 0),
+        0
+      );
+
+      if (!fromField) {
+        setSaveError("Please select the bank account to deposit to");
+        return;
+      }
+      if (totalAmount <= 0) {
+        setSaveError("Please enter at least one line with a valid amount");
+        return;
+      }
+
+      const result = await postBankingDeposit({
+        bank_account_id: Number(fromField),
+        trans_date: date,
+        reference,
+        memo: memo || toTheOrderOf,
+        lines: mapFormLines(linePayload).filter((l) => (l.amount ?? 0) > 0),
+      });
+
+      navigate("/bankingandgeneralledger/transactions/deposits/success", {
         state: {
-          reference,
+          reference: result.reference ?? reference,
           date,
           payTo,
           from: fromField,
+          bankAccountId: fromField,
           toTheOrderOf,
-          lines: payload.lines,
+          trans_no: result.trans_no,
+          trans_type: result.trans_type ?? 2,
+          transactionKind: "deposit",
+          lines: linePayload,
         },
       });
     } catch (error: any) {
-      console.error("Error preparing deposit payload:", error);
-      setSaveError(error?.message || "Failed to prepare deposit");
+      console.error("Error saving deposit:", error);
+      const msg =
+        error?.message ||
+        error?.data?.message ||
+        (typeof error === "object" ? JSON.stringify(error) : "Failed to save deposit");
+      setSaveError(msg);
     } finally {
       setIsSaving(false);
     }
@@ -372,6 +404,17 @@ export default function Deposits() {
               size="small"
               value={toTheOrderOf}
               onChange={(e) => setToTheOrderOf(e.target.value)}
+            />
+          </Grid>
+
+          <Grid item xs={12} sm={4}>
+            <TextField
+              label="Bank balance"
+              fullWidth
+              size="small"
+              value={bankBalanceDisplay}
+              InputProps={{ readOnly: true }}
+              helperText={fromField ? "Book balance (sum of bank transactions)" : "Select a bank account"}
             />
           </Grid>
         </Grid>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Box,
   Button,
@@ -18,9 +18,12 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
+import DimensionSelect from "../../../../components/DimensionSelect";
 
 interface IncomeRow {
   id: number;
@@ -51,44 +54,52 @@ export default function ProfitAndLossDrilldown() {
   const compareToOptions = [
     { value: "Accumulated", label: "Accumulated" },
     { value: "Period Y-1", label: "Period Y-1" },
-    { value: "Budget", label: "Budget" },
   ];
 
-  // Dummy income data
-  const incomeData: IncomeRow[] = [
-    {
-      id: 1,
-      groupAccountName: "Sales Revenue",
-      period: "12500.00",
-      compareValue: "12000.00",
-      achievePercent: "104.17%"
+  // Fetch profit and loss data
+  const { data: apiRows = [], isLoading, refetch } = useQuery({
+    queryKey: ["profitAndLoss", fromDate, toDate, compareTo, dimension],
+    queryFn: async () => {
+      try {
+        const response = await api.post("/api/profit-loss/search", {
+          fromDate,
+          toDate,
+          compareTo,
+          dimension,
+        });
+        return response.data || [];
+      } catch (error) {
+        console.error("Profit and Loss search failed:", error);
+        return [];
+      }
     },
-    {
-      id: 2,
-      groupAccountName: "Service Revenue",
-      period: "3200.00",
-      compareValue: "3000.00",
-      achievePercent: "106.67%"
-    },
-  ];
+    enabled: false,
+  });
 
-  // Dummy costs data
-  const costsData: CostRow[] = [
-    {
-      id: 1,
-      groupAccountName: "Cost of Goods Sold",
-      period: "8500.00",
-      compareValue: "8200.00",
-      achievePercent: "103.66%"
-    },
-    {
-      id: 2,
-      groupAccountName: "Operating Expenses",
-      period: "4200.00",
-      compareValue: "4100.00",
-      achievePercent: "102.44%"
-    },
-  ];
+  // Transform API data and group by income/costs
+  const { incomeData, costsData } = useMemo(() => {
+    const income: IncomeRow[] = [];
+    const costs: CostRow[] = [];
+
+    (apiRows as any[]).forEach((item: any, index: number) => {
+      const row = {
+        id: item.id || index + 1,
+        groupAccountName: item.groupAccountName || "",
+        period: item.period ? parseFloat(item.period).toFixed(2) : "0.00",
+        compareValue: item.compareValue ? parseFloat(item.compareValue).toFixed(2) : "0.00",
+        achievePercent: item.achievePercent || "0.00%",
+      };
+
+      const acctType = Number(item.account_type);
+      if ([8, 9].includes(acctType)) {
+        income.push(row);
+      } else if ([10, 11, 12].includes(acctType)) {
+        costs.push(row);
+      }
+    });
+
+    return { incomeData: income, costsData: costs };
+  }, [apiRows]);
 
   const totalIncomePeriod = incomeData.reduce((sum, item) => sum + (parseFloat(item.period) || 0), 0);
   const totalIncomeCompare = incomeData.reduce((sum, item) => sum + (parseFloat(item.compareValue) || 0), 0);
@@ -157,22 +168,22 @@ export default function ProfitAndLossDrilldown() {
           </Grid>
 
           <Grid item xs={12} sm={3}>
-            <TextField
-              fullWidth
-              size="small"
+            <DimensionSelect
               label="Dimension"
               value={dimension}
-              onChange={(e) => setDimension(e.target.value)}
+              onChange={setDimension}
+              emptyLabel="All dimensions"
             />
           </Grid>
 
           <Grid item xs={12} sm={2}>
             <Button
               variant="contained"
-              onClick={() => console.log("Profit and Loss search", { fromDate, toDate, compareTo, dimension })}
+              onClick={() => refetch()}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Show
+              {isLoading ? "Loading..." : "Show"}
             </Button>
           </Grid>
         </Grid>

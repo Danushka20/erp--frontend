@@ -29,7 +29,7 @@ import theme from "../../../../theme";
 
 import { useNavigate } from "react-router-dom";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getTaxGroups } from "../../../../api/Tax/taxServices";
 import { getGrnBatches } from "../../../../api/GRN/GrnBatchApi";
 import { getGrnItems } from "../../../../api/GRN/GrnItemsApi";
@@ -209,7 +209,7 @@ export default function SupplierInvoice() {
         const load = async () => {
             const [s, d, t, p, c] = await Promise.all([
                 getSuppliers(),
-                getTags(),
+                getDimensions(),
                 getTaxGroups(),
                 getPaymentTerms(),
                 getChartMasters(),
@@ -506,7 +506,24 @@ export default function SupplierInvoice() {
     const invoiceTotal = itemsSubtotal + glSubtotal;
 
     // ================= Submit Handlers =================
-    const handleUpdate = () => alert("Invoice Updated");
+    const handleAddAllItems = () => {
+        setItemRows((prev) =>
+            prev.map((r) => {
+                const remaining = Math.max(0, Number(r.qtyReceived) - Number(r.qtyInvoiced));
+                return {
+                    ...r,
+                    included: remaining > 0,
+                    qtyYet: remaining,
+                    total: remaining * Number(r.price || 0),
+                };
+            })
+        );
+    };
+
+    const handleUpdate = () => {
+        void handleEnterInvoice();
+    };
+
     const handleEnterInvoice = async () => {
         try {
             const included = itemRows.filter((r: any) => r.included);
@@ -635,7 +652,7 @@ export default function SupplierInvoice() {
                             unit_price: Number(r.price || 0),
                             unit_tax: 0,
                             memo: memo || '',
-                            dimension_id: 0,
+                            dimension_id: dimension || 0,
                             dimension2_id: 0,
                         };
                         try { await createSuppInvoiceItem(suppInvItem); } catch (e) { console.warn('Failed create supp invoice item', e); }
@@ -829,7 +846,7 @@ export default function SupplierInvoice() {
             {/* ======================== TABLE 1 ======================== */}
             <Box display="flex" justifyContent="center" position="relative" mb={2}>
                 <Typography variant="h6">Items Received Yet to be Invoiced</Typography>
-                <Button variant="contained" style={{ position: 'absolute', right: 0 }} onClick={() => alert("Add All Item functionality not implemented")}>
+                <Button variant="contained" style={{ position: 'absolute', right: 0 }} onClick={handleAddAllItems}>
                     Add All Item
                 </Button>
             </Box>

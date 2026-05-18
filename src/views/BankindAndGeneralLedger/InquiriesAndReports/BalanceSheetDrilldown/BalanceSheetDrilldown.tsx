@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useMemo } from "react";
 import {
   Box,
   Button,
@@ -17,60 +17,79 @@ import {
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
+import DimensionSelect from "../../../../components/DimensionSelect";
 
-interface AssetRow {
+interface BalanceSheetRow {
   id: number;
+  code: string;
   description: string;
+  class: string;
+  type: string;
   amount: string;
 }
 
-interface LiabilityRow {
-  id: number;
-  description: string;
-  amount: string;
-}
-
-export default function BalanceSheetDrilldown() {
+function BalanceSheetDrilldown() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
 
-  // Search form state
   const [asAtDate, setAsAtDate] = useState("");
   const [dimension, setDimension] = useState("");
 
-  // Dummy assets data
-  const assets: AssetRow[] = [
-    {
-      id: 1,
-      description: "Current Assets",
-      amount: "500.00"
+  const { data: apiRows = [], isLoading, refetch } = useQuery({
+    queryKey: ["balanceSheet", asAtDate, dimension],
+    queryFn: async () => {
+      try {
+        const response = await api.post("/api/balance-sheet/search", {
+          asAtDate,
+          dimension,
+        });
+        return response.data || [];
+      } catch (error) {
+        console.error("Balance sheet search failed:", error);
+        return [];
+      }
     },
-    {
-      id: 2,
-      description: "Inventory Assets",
-      amount: "1000.00"
-    },
-  ];
+    enabled: false,
+  });
 
-  // Dummy liabilities data
-  const liabilities: LiabilityRow[] = [
-    {
-      id: 1,
-      description: "Current Liabilities",
-      amount: "300.00"
-    },
-    {
-      id: 2,
-      description: "Long Term Liabilities",
-      amount: "700.00"
-    },
-  ];
+  const { assets, liabilities, equity } = useMemo(() => {
+    const grouped = {
+      assets: [] as BalanceSheetRow[],
+      liabilities: [] as BalanceSheetRow[],
+      equity: [] as BalanceSheetRow[],
+    };
 
-  const totalAssets = assets.reduce((sum, asset) => sum + (parseFloat(asset.amount) || 0), 0);
-  const totalLiabilities = liabilities.reduce((sum, liability) => sum + (parseFloat(liability.amount) || 0), 0);
+    (apiRows as any[]).forEach((item: any, index: number) => {
+      const row: BalanceSheetRow = {
+        id: item.code || index,
+        code: item.code || "",
+        description: item.description || "",
+        class: item.class || "",
+        type: item.type || "",
+        amount: item.amount ? parseFloat(item.amount).toFixed(2) : "0.00",
+      };
+
+      const acctType = Number(item.account_type);
+      if ([1, 2, 3].includes(acctType) || item.class?.toLowerCase().includes("asset")) {
+        grouped.assets.push(row);
+      } else if ([4, 5].includes(acctType) || item.class?.toLowerCase().includes("liabilit")) {
+        grouped.liabilities.push(row);
+      } else if ([6, 7].includes(acctType) || item.class?.toLowerCase().includes("equit")) {
+        grouped.equity.push(row);
+      }
+    });
+
+    return grouped;
+  }, [apiRows]);
+
+  const totalAssets = assets.reduce((sum, a) => sum + (parseFloat(a.amount) || 0), 0);
+  const totalLiabilities = liabilities.reduce((sum, l) => sum + (parseFloat(l.amount) || 0), 0);
+  const totalEquity = equity.reduce((sum, e) => sum + (parseFloat(e.amount) || 0), 0);
 
   return (
     <Stack spacing={2}>
@@ -79,7 +98,6 @@ export default function BalanceSheetDrilldown() {
           <PageTitle title="Balance Sheet" />
           <Breadcrumb breadcrumbs={[{ title: "Home", href: "/home" }, { title: "Balance Sheet" }]} />
         </Box>
-
         <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>Back</Button>
       </Box>
 
@@ -98,22 +116,22 @@ export default function BalanceSheetDrilldown() {
           </Grid>
 
           <Grid item xs={12} sm={4}>
-            <TextField
-              fullWidth
-              size="small"
+            <DimensionSelect
               label="Dimension"
               value={dimension}
-              onChange={(e) => setDimension(e.target.value)}
+              onChange={setDimension}
+              emptyLabel="All dimensions"
             />
           </Grid>
 
           <Grid item xs={12} sm={4}>
             <Button
               variant="contained"
-              onClick={() => console.log("Balance Sheet search", { asAtDate, dimension })}
+              onClick={() => refetch()}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Show
+              {isLoading ? "Loading..." : "Show"}
             </Button>
           </Grid>
         </Grid>
@@ -122,7 +140,6 @@ export default function BalanceSheetDrilldown() {
       <TableContainer component={Paper} sx={{ p: 1 }}>
         <Table>
           <TableBody>
-            {/* Assets Section */}
             <TableRow sx={{ backgroundColor: "var(--pallet-lighter-blue)" }}>
               <TableCell colSpan={2} sx={{ fontWeight: "bold", fontSize: "1.2em", color: "black", textAlign: "center" }}>
                 Assets
@@ -136,7 +153,6 @@ export default function BalanceSheetDrilldown() {
               </TableRow>
             ))}
 
-            {/* Total Assets */}
             <TableRow sx={{ backgroundColor: "#e8eaf6" }}>
               <TableCell sx={{ fontWeight: "bold", paddingLeft: 2, fontSize: "1.1em", color: "#3f51b5" }}>
                 Total Assets
@@ -146,7 +162,6 @@ export default function BalanceSheetDrilldown() {
               </TableCell>
             </TableRow>
 
-            {/* Liabilities Section */}
             <TableRow sx={{ backgroundColor: "var(--pallet-lighter-blue)", marginTop: 2 }}>
               <TableCell colSpan={2} sx={{ fontWeight: "bold", fontSize: "1.2em", color: "black", textAlign: "center" }}>
                 Liabilities
@@ -160,7 +175,6 @@ export default function BalanceSheetDrilldown() {
               </TableRow>
             ))}
 
-            {/* Total Liabilities */}
             <TableRow sx={{ backgroundColor: "#e8eaf6" }}>
               <TableCell sx={{ fontWeight: "bold", paddingLeft: 2, fontSize: "1.1em", color: "#3f51b5" }}>
                 Total Liabilities
@@ -169,9 +183,46 @@ export default function BalanceSheetDrilldown() {
                 {totalLiabilities.toFixed(2)}
               </TableCell>
             </TableRow>
+
+            {equity.length > 0 && (
+              <>
+                <TableRow sx={{ backgroundColor: "var(--pallet-lighter-blue)", marginTop: 2 }}>
+                  <TableCell colSpan={2} sx={{ fontWeight: "bold", fontSize: "1.2em", color: "black", textAlign: "center" }}>
+                    Equity
+                  </TableCell>
+                </TableRow>
+
+                {equity.map((e) => (
+                  <TableRow key={e.id} hover>
+                    <TableCell>{e.description}</TableCell>
+                    <TableCell align="right">{e.amount}</TableCell>
+                  </TableRow>
+                ))}
+
+                <TableRow sx={{ backgroundColor: "#e8eaf6" }}>
+                  <TableCell sx={{ fontWeight: "bold", paddingLeft: 2, fontSize: "1.1em", color: "#3f51b5" }}>
+                    Total Equity
+                  </TableCell>
+                  <TableCell align="right" sx={{ fontWeight: "bold", fontSize: "1.1em", color: "#3f51b5" }}>
+                    {totalEquity.toFixed(2)}
+                  </TableCell>
+                </TableRow>
+              </>
+            )}
+
+            <TableRow sx={{ backgroundColor: "#f0f0f0", borderTop: "3px solid #000" }}>
+              <TableCell sx={{ fontWeight: "bold", fontSize: "1.1em" }}>
+                Total Liabilities + Equity
+              </TableCell>
+              <TableCell align="right" sx={{ fontWeight: "bold", fontSize: "1.1em" }}>
+                {(totalLiabilities + totalEquity).toFixed(2)}
+              </TableCell>
+            </TableRow>
           </TableBody>
         </Table>
       </TableContainer>
     </Stack>
   );
 }
+
+export default BalanceSheetDrilldown;

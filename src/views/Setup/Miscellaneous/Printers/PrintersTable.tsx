@@ -24,29 +24,14 @@ import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import SearchBar from "../../../../components/SearchBar";
-
-// Mock API
-const getPrinters = async () => [
-  {
-    id: 1,
-    name: "HP OfficeJet 8600",
-    description: "Main office printer",
-    host: "192.168.1.100",
-    queue: "HP-Queue",
-  },
-  {
-    id: 2,
-    name: "Canon LBP2900",
-    description: "Accounts department",
-    host: "192.168.1.101",
-    queue: "Canon-Queue",
-  },
-];
+import { deletePrinter, getPrinters } from "../../../../api/Printer/PrinterApi";
+import { useSnackbar } from "notistack";
 
 export default function PrintersTable() {
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
   const [printers, setPrinters] = useState<any[]>([]);
+  const { enqueueSnackbar } = useSnackbar();
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
   const navigate = useNavigate();
@@ -84,8 +69,15 @@ export default function PrintersTable() {
     setPage(0);
   };
 
-  const handleDelete = (id: number) => {
-    alert(`Delete printer with id: ${id}`);
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Delete this printer?")) return;
+    try {
+      await deletePrinter(id);
+      enqueueSnackbar("Printer deleted.", { variant: "success" });
+      setPrinters(await getPrinters());
+    } catch {
+      enqueueSnackbar("Failed to delete printer.", { variant: "error" });
+    }
   };
 
   const breadcrumbItems = [

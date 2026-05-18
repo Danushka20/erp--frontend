@@ -28,7 +28,7 @@ export const createDebtorTransDetail = async (data: any) => {
     return response.data;
   } catch (error: any) {
     console.error("Error creating debtor trans detail:", error.response?.data || error);
-    throw error.response?.data || error;
+    throw error; // rethrow original axios error so callers can inspect error.response
   }
 };
 

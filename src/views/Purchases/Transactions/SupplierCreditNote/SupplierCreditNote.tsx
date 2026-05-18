@@ -29,7 +29,7 @@ import theme from "../../../../theme";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getTaxGroups } from "../../../../api/Tax/taxServices";
 import { getPaymentTerms } from "../../../../api/PaymentTerm/PaymentTermApi";
 import { getChartMasters } from "../../../../api/GLAccounts/ChartMasterApi";
@@ -199,7 +199,7 @@ export default function SupplierCreditNote() {
         const load = async () => {
             const [s, d, t, p, c] = await Promise.all([
                 getSuppliers(),
-                getTags(),
+                getDimensions(),
                 getTaxGroups(),
                 getPaymentTerms(),
                 getChartMasters(),
@@ -464,9 +464,18 @@ export default function SupplierCreditNote() {
     };
 
     const addAllItems = () => {
-        setItemRows((p) => p.map((r) => 
-            filteredItemRows.some((fr) => fr.id === r.id) ? { ...r, included: true } : r
-        ));
+        setItemRows((p) =>
+            p.map((r) => {
+                if (!filteredItemRows.some((fr) => fr.id === r.id)) return r;
+                const remaining = Math.max(0, Number(r.qtyReceived) - Number(r.qtyInvoiced));
+                return {
+                    ...r,
+                    included: remaining > 0,
+                    qtyYet: remaining,
+                    total: remaining * Number(r.price || 0),
+                };
+            })
+        );
     };
 
     // ================= Table 2: GL Items =================
@@ -519,7 +528,10 @@ export default function SupplierCreditNote() {
     const creditNoteTotal = itemsSubtotal + glSubtotal;
 
     // ================= Submit Handlers =================
-    const handleUpdate = () => alert("Credit Note Updated");
+    const handleUpdate = () => {
+        void handleEnterCreditNote();
+    };
+
     const handleEnterCreditNote = async () => {
         try {
             const included = itemRows.filter((r: any) => r.included);
@@ -675,7 +687,7 @@ export default function SupplierCreditNote() {
                             unit_price: Number(r.price || 0),
                             unit_tax: 0,
                             memo: memo || '',
-                            dimension_id: 0,
+                            dimension_id: dimension || 0,
                             dimension2_id: 0,
                         };
                         try { await createSuppInvoiceItem(suppInvItem); } catch (e) { console.warn('Failed to create supp_invoice_item for credit note', e); }

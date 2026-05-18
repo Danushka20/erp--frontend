@@ -24,7 +24,7 @@ import { getItemTaxTypes } from "../../../../api/ItemTaxType/ItemTaxTypeApi";
 import { updateItemCategory } from "../../../../api/ItemCategories/ItemCategoriesApi";
 import { getItemCategoryById } from "../../../../api/ItemCategories/ItemCategoriesApi";
 import { useParams } from "react-router-dom";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import UpdateConfirmationModal from "../../../../components/UpdateConfirmationModal";
@@ -96,7 +96,7 @@ export default function UpdateFixedAssetsCategories() {
           getChartMasters(),
           getItemTaxTypes(),
           getItemUnits(),
-          getTags(),
+          getDimensions(),
         ]);
 
         const filteredTaxTypes = (taxTypesRes || []).filter((type) => !type.inactive);

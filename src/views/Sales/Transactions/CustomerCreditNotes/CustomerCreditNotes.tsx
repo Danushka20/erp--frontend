@@ -28,7 +28,7 @@ import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getBranches } from "../../../../api/CustomerBranch/CustomerBranchApi";
 import { getSalesTypes } from "../../../../api/SalesMaintenance/salesService";
 import { getShippingCompanies } from "../../../../api/ShippingCompany/ShippingCompanyApi";
-// import { getDimensions } from "../../../../api/Dimension/DimensionApi";
+import DimensionSelect from "../../../../components/DimensionSelect";
 import { getItems, getItemById } from "../../../../api/Item/ItemApi";
 import { getItemUnits } from "../../../../api/ItemUnit/ItemUnitApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
@@ -441,7 +441,7 @@ export default function CustomerCreditNotes() {
             prep_amount: 0,
             rate: 1,
             ship_via:  Number(shippingCompany),
-            dimension_id: 0,
+            dimension_id: Number(dimension) || 0,
             dimension2_id: 0,
             payment_terms: selectedCustomer?.payment_terms || null,
             tax_included: selectedPriceList?.taxIncl ? 1 : 0,
@@ -691,23 +691,12 @@ export default function CustomerCreditNotes() {
                                 error={!!dateError}
                                 helperText={dateError}
                             />
-                            <TextField
-                                select
-                                fullWidth
+                            <DimensionSelect
                                 label="Dimension"
                                 value={dimension}
-                                onChange={(e) => setDimension(e.target.value)}
-                                size="small"
-                            >
-                                <MenuItem value="">
-                                    <em>None</em>
-                                </MenuItem>
-                                {/* {dimensions.map((d: any) => (
-                    <MenuItem key={d.id} value={d.id}>
-                      {d.name}
-                    </MenuItem>
-                  ))} */}
-                            </TextField>
+                                onChange={setDimension}
+                                dimensionType={1}
+                            />
                         </Stack>
                     </Grid>
                 </Grid>

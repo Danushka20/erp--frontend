@@ -33,6 +33,7 @@ import { createBranch } from "../../../../../api/CustomerBranch/CustomerBranchAp
 import ErrorModal from "../../../../../components/ErrorModal";
 import AddedConfirmationModal from "../../../../../components/AddedConfirmationModal";
 import { getPaymentTerms } from "../../../../../api/PaymentTerm/PaymentTermApi";
+import DimensionSelect from "../../../../../components/DimensionSelect";
 
 interface GeneralSettingsFormProps {
   customerId?: string | number;
@@ -565,18 +566,14 @@ export default function GeneralSettingsForm({ customerId, onCustomerAdded }: Gen
                 </Select>
                 <FormHelperText>{errors.creditStatus || " "}</FormHelperText>
               </FormControl>
-              <FormControl fullWidth size="small" error={!!errors.creditStatus}>
-                <InputLabel>Dimension 1</InputLabel>
-                <Select
-                  value={formData.dimension}
-                  onChange={(e) => handleChange("dimension", e.target.value)}
-                  label="Dimension 1"
-                >
-                  <MenuItem value="0">0</MenuItem>
-                  <MenuItem value="1">1</MenuItem>
-                </Select>
-                <FormHelperText>{errors.dimension || " "}</FormHelperText>
-              </FormControl>
+              <DimensionSelect
+                label="Dimension 1"
+                value={formData.dimension}
+                onChange={(v) => handleChange("dimension", v)}
+                dimensionType={1}
+                error={!!errors.dimension}
+                helperText={errors.dimension || " "}
+              />
               <TextField
                 label="General Notes"
                 value={formData.generalNotes}

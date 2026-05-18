@@ -15,6 +15,7 @@ import {
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
 import { getTransTypes } from "../../../../api/Reflines/TransTypesApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getUsers } from "../../../../api/UserManagement/userManagement";
 
 interface AuditTrailFormData {
@@ -81,10 +82,9 @@ export default function AuditTrailForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   return (

@@ -475,7 +475,7 @@ export default function CreditInvoice() {
             prep_amount: 0,
             rate: 1,
             ship_via: shippingCompany ? Number(shippingCompany) : null,
-            dimension_id: 0,
+            dimension_id: Number(dimension) || 0,
             dimension2_id: 0,
             payment_terms: selectedCustomer?.payment_terms || null,
             tax_included: taxIncludedFromOriginal ? 1 : 0,

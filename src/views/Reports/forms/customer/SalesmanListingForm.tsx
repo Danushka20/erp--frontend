@@ -11,6 +11,7 @@ import {
     useMediaQuery,
 } from "@mui/material";
 import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
 
 interface Customer {
@@ -80,11 +81,10 @@ export default function SalesmanListingForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

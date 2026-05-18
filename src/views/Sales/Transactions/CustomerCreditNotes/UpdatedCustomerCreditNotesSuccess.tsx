@@ -77,7 +77,7 @@ export default function UpdatedCustomerCreditNotesSuccess() {
                     <Button
                         variant="outlined"
                         sx={{ width: '300px' }}
-                        onClick={() => navigate("/", { state })}
+                        onClick={() => navigate("/sales/transactions/gl-journal-entries", { state })}
                     >
                         View the GL Journal Entries for this Credit Note
                     </Button>

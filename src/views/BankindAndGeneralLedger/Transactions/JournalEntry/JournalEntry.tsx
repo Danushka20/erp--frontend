@@ -29,7 +29,8 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
-import { createStockMove, getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { postBankingJournal } from "../../../../api/Banking/BankingTransactionApi";
 import useCurrentUser from "../../../../hooks/useCurrentUser";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
 import { getCurrencies } from "../../../../api/Currency/currencyApi";
@@ -270,42 +271,69 @@ export default function JournalEntry() {
     setSaveSuccess(false);
 
     try {
-      // For now, do not call stock-move APIs. Prepare a simple payload and mark success.
       const reference = referencePrefix ? `${referencePrefix}-${referenceNumber}` : referenceNumber;
-      const payload = {
-        journalDate,
-        documentDate,
-        reference,
-        currency,
-        eventDate,
-        includeInTaxRegister,
-        sourceRef,
-        lines: rows.map((r: any) => ({
-          accountCode: r.accountCode,
+      const linePayload = rows
+        .filter((r: any) => r.selectedAccountCode && (r.debit || r.credit))
+        .map((r: any) => ({
+          accountCode: r.selectedAccountCode || r.accountCode,
+          selectedAccountCode: r.selectedAccountCode,
           accountDescription: r.accountDescription,
           dimension: r.dimension,
           debit: r.debit,
           credit: r.credit,
           memo: r.memo,
+        }));
+
+      const totalDebit = linePayload.reduce(
+        (sum: number, r: { debit: string }) => sum + (parseFloat(r.debit) || 0),
+        0
+      );
+      const totalCredit = linePayload.reduce(
+        (sum: number, r: { credit: string }) => sum + (parseFloat(r.credit) || 0),
+        0
+      );
+
+      if (Math.abs(totalDebit - totalCredit) > 0.01) {
+        setSaveError("Total debits must equal total credits before posting");
+        return;
+      }
+
+      const result = await postBankingJournal({
+        tran_date: journalDate,
+        reference,
+        currency: currency || "USD",
+        source_ref: sourceRef || undefined,
+        event_date: eventDate || undefined,
+        doc_date: documentDate || undefined,
+        lines: linePayload.map((r) => ({
+          account_code: r.selectedAccountCode || r.accountCode,
+          debit: parseFloat(r.debit) || 0,
+          credit: parseFloat(r.credit) || 0,
+          memo: r.memo,
+          dimension: r.dimension,
         })),
-      };
+      });
 
-      console.log("Prepared journal entry payload:", payload);
-
-      // Navigate to success page with relevant data
       navigate("/bankingandgeneralledger/transactions/journal-entry/success", {
         state: {
-          reference,
+          reference: result.reference ?? reference,
           date: journalDate,
           documentDate,
           eventDate,
           currency,
-          lines: payload.lines,
-        }
+          trans_no: result.trans_no,
+          trans_type: result.trans_type ?? 0,
+          transactionKind: "journal",
+          lines: linePayload,
+        },
       });
     } catch (error: any) {
-      console.error("Error preparing journal entry payload:", error);
-      setSaveError(error?.message || "Failed to prepare journal entry");
+      console.error("Error saving journal entry:", error);
+      const msg =
+        error?.message ||
+        error?.response?.data?.message ||
+        (typeof error === "object" ? JSON.stringify(error) : "Failed to save journal entry");
+      setSaveError(msg);
     } finally {
       setIsSaving(false);
     }

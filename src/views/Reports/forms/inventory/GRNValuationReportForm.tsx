@@ -12,6 +12,7 @@ import {
 } from "@mui/material";
 import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getInventoryLocations, InventoryLocation } from "../../../../api/InventoryLocation/InventoryLocationApi";
 
 interface Customer {
@@ -82,11 +83,10 @@ export default function GRNValuationReportForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

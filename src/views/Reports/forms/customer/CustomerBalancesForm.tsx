@@ -12,6 +12,8 @@ import {
 } from "@mui/material";
 import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
+import { generateCustomerBalancesReport } from "../../../../api/Reports/ReportsApi";
+import { useSnackbar } from "notistack";
 
 interface Customer {
   debtor_no: number;
@@ -33,6 +35,7 @@ interface CustomerBalancesFormData {
 
 export default function CustomerBalancesForm() {
   const muiTheme = useTheme();
+  const { enqueueSnackbar } = useSnackbar();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
 
   const [formData, setFormData] = useState<CustomerBalancesFormData>({
@@ -87,10 +90,23 @@ export default function CustomerBalancesForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!validate()) return;
 
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    try {
+      const blob = await generateCustomerBalancesReport(formData);
+      const url = window.URL.createObjectURL(new Blob([blob]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `Customer_Balances_${formData.endDate}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.parentNode?.removeChild(link);
+      enqueueSnackbar("Report generated successfully", { variant: "success" });
+    } catch (error) {
+      enqueueSnackbar("Failed to generate report", { variant: "error" });
+      console.error("Report Generation Error:", error);
+    }
   };
 
   if (loading) {

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -11,77 +11,123 @@ import {
   Paper,
   useTheme,
   useMediaQuery,
+  Alert,
+  FormControlLabel,
+  Checkbox,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-import { useNavigate } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
-
-interface DimensionFormData {
-  dimensionReference: string;
-  name: string;
-  type: string;
-  startDate: string;
-  dateRequiredBy: string;
-  tags: string;
-  memo: string;
-}
+import {
+  deleteDimension,
+  getDimension,
+  updateDimension,
+} from "../../../../api/Dimension/DimensionApi";
 
 function EditDimensionEntry() {
   const navigate = useNavigate();
+  const { id } = useParams<{ id: string }>();
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
 
-  const [formData, setFormData] = useState<DimensionFormData>({
-    dimensionReference: "DIM-001", // Pre-filled for editing
-    name: "Sample Dimension",
+  const [formData, setFormData] = useState({
+    dimensionReference: "",
+    name: "",
     type: "1",
-    startDate: "2025-01-01",
-    dateRequiredBy: "2025-12-31",
+    startDate: "",
+    dateRequiredBy: "",
     tags: "",
-    memo: "Sample memo for editing",
+    memo: "",
+    closed: false,
   });
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const { data: tags = [] } = useQuery({ queryKey: ["dimensionTags"], queryFn: getTags });
 
+  useEffect(() => {
+    if (!id) return;
+    getDimension(id)
+      .then((d) => {
+        setFormData({
+          dimensionReference: d.reference || "",
+          name: d.name || "",
+          type: String(d.type || 1),
+          startDate: d.start_date ? String(d.start_date).split("T")[0] : "",
+          dateRequiredBy: d.date_required_by ? String(d.date_required_by).split("T")[0] : "",
+          tags: d.tag_id ? String(d.tag_id) : "",
+          memo: d.memo || "",
+          closed: Boolean(d.closed),
+        });
+      })
+      .catch(() => setSaveError("Could not load dimension."));
+  }, [id]);
+
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const { name, value, type, checked } = e.target;
+    setFormData({
+      ...formData,
+      [name]: type === "checkbox" ? checked : value,
+    });
+  };
+
+  const handleSelectChange = (e: { target: { name: string; value: string } }) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
   };
 
-  const handleSelectChange = (e: any) => {
-    const { name, value } = e.target;
-    setFormData({ ...formData, [name]: value });
-  };
+  const buildPayload = () => ({
+    reference: formData.dimensionReference.trim(),
+    name: formData.name.trim(),
+    type: Number(formData.type) || 1,
+    start_date: formData.startDate || undefined,
+    date_required_by: formData.dateRequiredBy || undefined,
+    tag_id: formData.tags ? Number(formData.tags) : null,
+    memo: formData.memo || undefined,
+    closed: formData.closed,
+  });
 
-  const handleUpdate = () => {
-    console.log("Dimension Update form data:", formData);
-    // TODO: Submit form data for update
-    alert("Dimension updated successfully!");
-  };
-
-  const handleCloseDimension = () => {
-    console.log("Closing dimension:", formData.dimensionReference);
-    // TODO: Close dimension logic
-    alert("Dimension closed successfully!");
-  };
-
-  const handleDeleteDimension = () => {
-    if (window.confirm("Are you sure you want to delete this dimension? This action cannot be undone.")) {
-      console.log("Deleting dimension:", formData.dimensionReference);
-      // TODO: Delete dimension logic
-      alert("Dimension deleted successfully!");
-      navigate(-1);
+  const handleUpdate = async () => {
+    if (!id) return;
+    setIsSaving(true);
+    setSaveError("");
+    try {
+      await updateDimension(id, buildPayload());
+      navigate("/dimension/inquiriesandreports/dimension-inquiry");
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      setSaveError(err?.message || "Failed to update dimension.");
+    } finally {
+      setIsSaving(false);
     }
   };
 
-  const breadcrumbItems = [
-    { title: "Home", href: "/home" },
-    { title: "Edit Dimension Entry" },
-  ];
+  const handleCloseDimension = async () => {
+    if (!id) return;
+    setIsSaving(true);
+    try {
+      await updateDimension(id, { ...buildPayload(), closed: true });
+      navigate("/dimension/inquiriesandreports/dimension-inquiry");
+    } catch {
+      setSaveError("Failed to close dimension.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDeleteDimension = async () => {
+    if (!id || !window.confirm("Delete this dimension? This cannot be undone.")) return;
+    try {
+      await deleteDimension(id);
+      navigate("/dimension/inquiriesandreports/dimension-inquiry");
+    } catch {
+      setSaveError("Failed to delete dimension.");
+    }
+  };
 
   return (
     <Stack>
@@ -91,29 +137,33 @@ function EditDimensionEntry() {
           boxShadow: 2,
           marginY: 2,
           borderRadius: 1,
-          overflowX: "hidden",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
         }}
       >
         <Box>
-          <PageTitle title="Edit Dimension Entry" />
-          <Breadcrumb breadcrumbs={breadcrumbItems} />
+          <PageTitle title="Edit Dimension" />
+          <Breadcrumb
+            breadcrumbs={[
+              { title: "Home", href: "/home" },
+              { title: "Dimension Inquiry", href: "/dimension/inquiriesandreports/dimension-inquiry" },
+              { title: "Edit" },
+            ]}
+          />
         </Box>
-
-        <Button
-          variant="outlined"
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate(-1)}
-        >
+        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
           Back
         </Button>
       </Box>
 
-      {/* Form */}
       <Stack alignItems="center" sx={{ mt: 4, px: isMobile ? 2 : 0 }}>
         <Paper sx={{ p: theme.spacing(3), maxWidth: "600px", width: "100%", boxShadow: 2, borderRadius: 2 }}>
+          {saveError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {saveError}
+            </Alert>
+          )}
           <Stack spacing={2}>
             <TextField
               label="Dimension Reference"
@@ -122,9 +172,7 @@ function EditDimensionEntry() {
               fullWidth
               value={formData.dimensionReference}
               onChange={handleInputChange}
-              disabled
             />
-
             <TextField
               label="Name"
               name="name"
@@ -133,15 +181,13 @@ function EditDimensionEntry() {
               value={formData.name}
               onChange={handleInputChange}
             />
-
             <FormControl size="small" fullWidth>
               <InputLabel>Type</InputLabel>
               <Select name="type" value={formData.type} onChange={handleSelectChange} label="Type">
-                <MenuItem value="1">1</MenuItem>
-                <MenuItem value="2">2</MenuItem>
+                <MenuItem value="1">Dimension 1</MenuItem>
+                <MenuItem value="2">Dimension 2</MenuItem>
               </Select>
             </FormControl>
-
             <TextField
               label="Start Date"
               name="startDate"
@@ -152,7 +198,6 @@ function EditDimensionEntry() {
               onChange={handleInputChange}
               InputLabelProps={{ shrink: true }}
             />
-
             <TextField
               label="Date required by"
               name="dateRequiredBy"
@@ -163,16 +208,19 @@ function EditDimensionEntry() {
               onChange={handleInputChange}
               InputLabelProps={{ shrink: true }}
             />
-
             <FormControl size="small" fullWidth>
-              <InputLabel>Tags</InputLabel>
-              <Select name="tags" value={formData.tags} onChange={handleSelectChange} label="Tags">
-                {tags.map((tag: any) => (
-                  <MenuItem key={tag.id} value={tag.id}>{tag.tagName}</MenuItem>
+              <InputLabel>Tag</InputLabel>
+              <Select name="tags" value={formData.tags} onChange={handleSelectChange} label="Tag">
+                <MenuItem value="">
+                  <em>None</em>
+                </MenuItem>
+                {tags.map((tag: { id: number; tagName: string }) => (
+                  <MenuItem key={tag.id} value={String(tag.id)}>
+                    {tag.tagName}
+                  </MenuItem>
                 ))}
               </Select>
             </FormControl>
-
             <TextField
               label="Memo"
               name="memo"
@@ -183,34 +231,29 @@ function EditDimensionEntry() {
               value={formData.memo}
               onChange={handleInputChange}
             />
+            <FormControlLabel
+              control={
+                <Checkbox name="closed" checked={formData.closed} onChange={handleInputChange} />
+              }
+              label="Closed"
+            />
           </Stack>
-
-          <Box sx={{ display: "flex", justifyContent: "space-between", mt: 3, gap: 2 }}>
+          <Stack direction={{ xs: "column", sm: "row" }} spacing={1} sx={{ mt: 3 }} justifyContent="flex-end">
+            <Button color="error" variant="outlined" onClick={handleDeleteDimension}>
+              Delete
+            </Button>
+            <Button variant="outlined" onClick={handleCloseDimension} disabled={isSaving || formData.closed}>
+              Close dimension
+            </Button>
             <Button
               variant="contained"
-              color="primary"
+              disabled={isSaving}
+              sx={{ backgroundColor: "var(--pallet-blue)" }}
               onClick={handleUpdate}
-              sx={{ flex: 1 }}
             >
-              Update
+              {isSaving ? "Saving…" : "Update"}
             </Button>
-            <Button
-              variant="outlined"
-              color="warning"
-              onClick={handleCloseDimension}
-              sx={{ flex: 1 }}
-            >
-              Close the dimension
-            </Button>
-            <Button
-              variant="contained"
-              color="error"
-              onClick={handleDeleteDimension}
-              sx={{ flex: 1 }}
-            >
-              Delete this dimension
-            </Button>
-          </Box>
+          </Stack>
         </Paper>
       </Stack>
     </Stack>

@@ -28,6 +28,7 @@ import AddedConfirmationModal from "../../../../../components/AddedConfirmationM
 import { getPaymentTerms } from "../../../../../api/PaymentTerm/PaymentTermApi";
 import { createCrmContact } from "../../../../../api/CrmContact/CrmContact";
 import { getContactCategories } from "../../../../../api/ContactCategory/ContactCategoryApi";
+import DimensionSelect from "../../../../../components/DimensionSelect";
 
 interface SupplierGeneralSettingProps {
   supplierId?: string | number;
@@ -662,18 +663,14 @@ export default function SupplierGeneralSettingsForm({ supplierId, onSupplierAdde
             <Stack spacing={2}>
               <Typography variant="subtitle1">Dimension</Typography>
               <Divider />
-              <FormControl fullWidth size="small" error={!!errors.dimension}>
-                <InputLabel>Dimension 1</InputLabel>
-                <Select
-                  value={formData.dimension}
-                  onChange={(e) => handleChange("dimension", e.target.value)}
-                  label="Dimension 1"
-                >
-                  <MenuItem value="0">0</MenuItem>
-                  <MenuItem value="1">1</MenuItem>
-                </Select>
-                <FormHelperText>{errors.dimension || " "}</FormHelperText>
-              </FormControl>
+              <DimensionSelect
+                label="Dimension 1"
+                value={formData.dimension}
+                onChange={(v) => handleChange("dimension", v)}
+                dimensionType={1}
+                error={!!errors.dimension}
+                helperText={errors.dimension || " "}
+              />
             </Stack>
           </Grid>
 

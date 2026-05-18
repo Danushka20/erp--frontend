@@ -68,6 +68,11 @@ export default function SupplierAllocations() {
       const sup = supMap.get(supId) as any;
       const transTypeId = String(t.trans_type ?? t.type ?? "");
       const transType = transTypeMap.get(transTypeId) as any;
+      const total =
+        Number(t.ov_amount ?? 0) +
+        Number(t.ov_gst ?? 0) -
+        Number(t.ov_discount ?? 0);
+      const left = Math.max(0, Math.abs(total) - Math.abs(Number(t.alloc ?? 0)));
       return {
         id: `${t.trans_type ?? t.type ?? ""}-${t.trans_no ?? t.transno ?? t.id ?? ""}`,
         type: transType?.description ?? transType?.name ?? transTypeId,
@@ -82,8 +87,8 @@ export default function SupplierAllocations() {
         supplier:
           (sup?.supp_name ?? sup?.supplier_name ?? sup?.name ?? "-") as string,
         currency: (sup?.curr_code ?? "-") as string,
-        total: Number(t.alloc ?? 0),
-        left: 0,
+        total: Math.abs(total),
+        left,
       };
     };
 
@@ -95,9 +100,12 @@ export default function SupplierAllocations() {
       .filter((t: any) => Number(t.trans_type ?? t.type ?? 0) === 22 && matchesSupplier(t))
       .map((t: any) => toRow(t, false));
 
-    // Optionally handle settled filter in the future; currently left is default 0
-    return [...type21, ...type22];
-  }, [suppTrans, suppliers, transTypes, selectedSupplier]);
+    const combined = [...type21, ...type22];
+    if (!showSettled) {
+      return combined.filter((r) => r.left > 0.001);
+    }
+    return combined;
+  }, [suppTrans, suppliers, transTypes, selectedSupplier, showSettled]);
 
   return (
     <Stack spacing={2}>
@@ -218,7 +226,12 @@ export default function SupplierAllocations() {
                       variant="contained"
                       size="small"
                       color="primary"
-                      onClick={() => navigate("/purchase/transactions/allocate-supplier-payments-credit-notes/view-supplier-allocations", { state: { id: r.id } })}
+                      onClick={() =>
+                        navigate(
+                          "/purchase/transactions/allocate-supplier-payments-credit-notes/view-supplier-allocations",
+                          { state: { transNo: r.transNo, transType: r.transType } }
+                        )
+                      }
                     >
                       Allocate
                     </Button>

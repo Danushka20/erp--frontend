@@ -32,6 +32,7 @@ import DeleteConfirmationModal from "../../../../../components/DeleteConfirmatio
 import UpdateConfirmationModal from "../../../../../components/UpdateConfirmationModal";
 import ErrorModal from "../../../../../components/ErrorModal";
 import { getPaymentTerms } from "../../../../../api/PaymentTerm/PaymentTermApi";
+import DimensionSelect from "../../../../../components/DimensionSelect";
 interface UpdateSupplierGeneralSettingProps {
     supplierId?: string | number;
 }
@@ -498,18 +499,14 @@ export default function UpdateSupplierGeneralSettingsForm({ supplierId }: Update
                         <Stack spacing={2}>
                             <Typography variant="subtitle1">Addresses</Typography>
                             <Divider />
-                            <FormControl fullWidth size="small" error={!!errors.dimension}>
-                                <InputLabel>Dimension 1</InputLabel>
-                                <Select
-                                    value={formData.dimension || ''}
-                                    onChange={(e) => handleChange("dimension", e.target.value)}
-                                    label="Dimension 1"
-                                >
-                                    <MenuItem value="0">0</MenuItem>
-                                    <MenuItem value="1">1</MenuItem>
-                                </Select>
-                                <FormHelperText>{errors.dimension || " "}</FormHelperText>
-                            </FormControl>
+                            <DimensionSelect
+                                label="Dimension 1"
+                                value={formData.dimension || ""}
+                                onChange={(v) => handleChange("dimension", v)}
+                                dimensionType={1}
+                                error={!!errors.dimension}
+                                helperText={errors.dimension || " "}
+                            />
                             <TextField
                                 label="Mailing Address"
                                 value={formData.mailingAddress}

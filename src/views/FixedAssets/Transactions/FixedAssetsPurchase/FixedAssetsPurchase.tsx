@@ -27,14 +27,18 @@ import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
 import { getInventoryLocations } from "../../../../api/InventoryLocation/InventoryLocationApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getItems } from "../../../../api/Item/ItemApi";
 import { getItemUnits } from "../../../../api/ItemUnit/ItemUnitApi";
 import { getPaymentTypes } from "../../../../api/PaymentType/PaymentTypeApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
+import { postFaPurchase } from "../../../../api/FixedAssets/FaTransactionApi";
+import { useSnackbar } from "notistack";
 
 export default function FixedAssetsPurchase() {
   const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
+  const [submitting, setSubmitting] = useState(false);
 
   // ========= Form Fields =========
   const [supplier, setSupplier] = useState(0);
@@ -85,7 +89,7 @@ export default function FixedAssetsPurchase() {
         const [suppliersData, locationsData, dimensionsData, itemsData, itemUnitsData, paymentTypesData, categoriesData] = await Promise.all([
           getSuppliers(),
           getInventoryLocations(),
-          getTags(),
+          getDimensions(),
           getItems(),
           getItemUnits(),
           getPaymentTypes(),
@@ -160,10 +164,46 @@ export default function FixedAssetsPurchase() {
   // ========= Subtotal =========
   const subTotal = rows.reduce((sum, r) => sum + r.total, 0);
 
-  // ========= Place Order =========
-  const handlePlaceOrder = () => {
-    alert("Purchase Order Placed!");
-    navigate(-1);
+  const faItems = items.filter(
+    (it: { mb_flag?: number; id?: number }) => Number(it.mb_flag ?? it.id) === 4
+  );
+
+  const handlePlaceOrder = async () => {
+    if (!supplier) {
+      enqueueSnackbar("Select a supplier.", { variant: "warning" });
+      return;
+    }
+    const lines = rows
+      .filter((r) => r.stockId && Number(r.quantity) > 0)
+      .map((r) => ({
+        stock_id: String(r.stockId),
+        quantity: Number(r.quantity),
+        price: Number(r.price),
+      }));
+    if (lines.length === 0) {
+      enqueueSnackbar("Add at least one fixed asset line.", { variant: "warning" });
+      return;
+    }
+    setSubmitting(true);
+    try {
+      const res = await postFaPurchase({
+        supplier_id: Number(supplier),
+        reference,
+        supp_reference: supplierRef,
+        trans_date: orderDate,
+        due_date: dueDate,
+        lines,
+      });
+      enqueueSnackbar(res?.message ?? "FA purchase posted.", { variant: "success" });
+      navigate(-1);
+    } catch (err: unknown) {
+      const e = err as { response?: { data?: { message?: string } } };
+      enqueueSnackbar(e?.response?.data?.message ?? "Failed to post FA purchase.", {
+        variant: "error",
+      });
+    } finally {
+      setSubmitting(false);
+    }
   };
 
   const breadcrumbItems = [
@@ -289,7 +329,7 @@ export default function FixedAssetsPurchase() {
                     }}
                   >
                     {(() => {
-                      const filteredItems = items;
+                      const filteredItems = faItems.length > 0 ? faItems : items;
                       return (Object.entries(
                         filteredItems.reduce((groups: Record<string, any[]>, item) => {
                           const catId = item.category_id || "Uncategorized";

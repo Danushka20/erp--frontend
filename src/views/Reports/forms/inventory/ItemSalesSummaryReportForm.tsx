@@ -10,6 +10,7 @@ import {
     useTheme,
     useMediaQuery,
 } from "@mui/material";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
 
 interface ItemSalesSummaryReportFormData {
@@ -70,11 +71,10 @@ export default function ItemSalesSummaryReportForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

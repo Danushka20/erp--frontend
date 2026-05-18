@@ -30,7 +30,7 @@ import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
 import { getInventoryLocations } from "../../../../api/InventoryLocation/InventoryLocationApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getItems } from "../../../../api/Item/ItemApi";
 import { getItemUnits } from "../../../../api/ItemUnit/ItemUnitApi";
 import { getPaymentTypes } from "../../../../api/PaymentType/PaymentTypeApi";
@@ -193,7 +193,7 @@ export default function DirectSupplierInvoice() {
         const [suppliersData, locationsData, dimensionsData, itemsData, itemUnitsData, paymentTypesData, bankAccountsData, categoriesData] = await Promise.all([
           getSuppliers(),
           getInventoryLocations(),
-          getTags(),
+          getDimensions(),
           getItems(),
           getItemUnits(),
           getPaymentTypes(),

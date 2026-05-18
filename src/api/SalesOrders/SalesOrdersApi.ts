@@ -29,8 +29,13 @@ export interface SalesOrderPayload {
 }
 
 export const createSalesOrder = async (payload: SalesOrderPayload) => {
-  const response = await axios.post(SALES_ORDERS_URL, payload);
-  return response.data; // Expect response to include generated/accepted order_no
+  try {
+    const response = await axios.post(SALES_ORDERS_URL, payload);
+    return response.data;
+  } catch (error: any) {
+    console.error("Error creating sales order:", error?.data ?? error);
+    throw error;
+  }
 };
 
 export const updateSalesOrder = async (orderNo: number, payload: SalesOrderPayload) => {
@@ -55,6 +60,17 @@ export const getSalesOrderByOrderNo = async (orderNo: string | number) => {
   } catch (error) {
     console.error(`Error fetching sales order ${orderNo}:`, error);
     return null;
+  }
+};
+
+export const getNextOrderNo = async (): Promise<number> => {
+  try {
+    const response = await axios.get(`${SALES_ORDERS_URL}/next-order-no`);
+    return response.data?.order_no ?? 1;
+  } catch (error) {
+    console.error('Error fetching next order_no:', error);
+    // Fallback to timestamp if server fails
+    return Date.now();
   }
 };
 

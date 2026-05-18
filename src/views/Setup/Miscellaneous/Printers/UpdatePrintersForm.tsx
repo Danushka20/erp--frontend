@@ -1,4 +1,7 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
+import { useNavigate, useParams } from "react-router-dom";
+import { useSnackbar } from "notistack";
+import { getPrinter, updatePrinter } from "../../../../api/Printer/PrinterApi";
 import {
   Box,
   Stack,
@@ -20,6 +23,9 @@ interface UpdatePrintersData {
 }
 
 export default function UpdatePrintersForm() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
   const [formData, setFormData] = useState<UpdatePrintersData>({
     printerName: "",
     printerDescription: "",
@@ -59,11 +65,35 @@ export default function UpdatePrintersForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      console.log("Printer Updated:", formData);
-      alert("Printer updated successfully!");
-      // API call can go here
+  useEffect(() => {
+    if (!id) return;
+    getPrinter(Number(id)).then((p) => {
+      setFormData({
+        printerName: p.name ?? "",
+        printerDescription: p.description ?? "",
+        hostOrIp: p.host ?? "",
+        port: p.port ?? "",
+        printerQueue: p.queue ?? "",
+        timeout: String(p.timeout ?? 30),
+      });
+    });
+  }, [id]);
+
+  const handleSubmit = async () => {
+    if (!validate() || !id) return;
+    try {
+      await updatePrinter(Number(id), {
+        name: formData.printerName,
+        description: formData.printerDescription,
+        host: formData.hostOrIp,
+        port: formData.port,
+        queue: formData.printerQueue,
+        timeout: Number(formData.timeout) || 30,
+      });
+      enqueueSnackbar("Printer updated.", { variant: "success" });
+      navigate("/setup/miscellaneous/printers");
+    } catch {
+      enqueueSnackbar("Failed to update printer.", { variant: "error" });
     }
   };
 

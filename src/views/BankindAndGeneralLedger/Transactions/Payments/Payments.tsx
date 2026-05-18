@@ -25,9 +25,11 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import { useNavigate } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
-import { createStockMove, getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
+import { postBankingPayment, mapFormLines } from "../../../../api/Banking/BankingTransactionApi";
 import useCurrentUser from "../../../../hooks/useCurrentUser";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
+import useBankBalance from "../../../../hooks/useBankBalance";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
@@ -119,8 +121,15 @@ export default function Payments() {
   const [location, setLocation] = useState("");
   const [payTo, setPayTo] = useState("");
   const [fromField, setFromField] = useState("");
+  const { data: bankBalanceData } = useBankBalance(fromField || null);
+  const bankBalanceDisplay =
+    fromField && bankBalanceData
+      ? Number(bankBalanceData.book_balance).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : "";
   const [toTheOrderOf, setToTheOrderOf] = useState("");
-  const [bankBalance, setBankBalance] = useState("");
   const [date, setDate] = useState<string>(
     new Date().toISOString().split("T")[0]
   );
@@ -233,39 +242,61 @@ export default function Payments() {
     setSaveSuccess(false);
 
     try {
-      // For now, do not call stock-move APIs. Prepare a simple payload and mark success.
-      const payload = {
-        payTo,
-        from: fromField,
-        reference,
-        toTheOrderOf,
-        bankBalance,
-        date,
-        lines: rows.map((r: any) => ({
-          accountCode: r.accountCode,
+      const linePayload = rows
+        .filter((r: any) => r.selectedAccountCode && r.amount)
+        .map((r: any) => ({
+          accountCode: r.selectedAccountCode || r.accountCode,
           accountDescription: r.accountDescription,
           dimension: r.dimension,
           amount: r.amount,
           memo: r.memo,
-        })),
-      };
+          selectedAccountCode: r.selectedAccountCode,
+        }));
 
-      console.log("Prepared payment payload:", payload);
-      // Navigate to success page
-      navigate("/bankingandgeneralledger/transactions/bankingandgeneralledger-quotation-entry/success", {
+      const totalAmount = linePayload.reduce(
+        (sum: number, r: { amount: string }) => sum + (parseFloat(r.amount) || 0),
+        0
+      );
+
+      if (!fromField) {
+        setSaveError("Please select the bank account to pay from");
+        return;
+      }
+      if (totalAmount <= 0) {
+        setSaveError("Please enter at least one line with a valid amount");
+        return;
+      }
+
+      const result = await postBankingPayment({
+        bank_account_id: Number(fromField),
+        trans_date: date,
+        reference,
+        memo: memo || toTheOrderOf,
+        lines: mapFormLines(linePayload).filter((l) => (l.amount ?? 0) > 0),
+      });
+
+      navigate("/bankingandgeneralledger/transactions/payments/success", {
         state: {
-          reference,
+          reference: result.reference ?? reference,
           date,
           payTo,
           from: fromField,
+          bankAccountId: fromField,
           toTheOrderOf,
-          bankBalance,
-          lines: payload.lines,
+          bankBalance: result.book_balance ?? bankBalanceData?.book_balance ?? 0,
+          trans_no: result.trans_no,
+          trans_type: result.trans_type ?? 1,
+          transactionKind: "payment",
+          lines: linePayload,
         },
       });
     } catch (error: any) {
-      console.error("Error preparing payment payload:", error);
-      setSaveError(error?.message || "Failed to prepare payment");
+      console.error("Error saving payment:", error);
+      const msg =
+        error?.message ||
+        error?.data?.message ||
+        (typeof error === "object" ? JSON.stringify(error) : "Failed to save payment");
+      setSaveError(msg);
     } finally {
       setIsSaving(false);
     }
@@ -384,8 +415,9 @@ export default function Payments() {
               label="Bank balance"
               fullWidth
               size="small"
-              value={bankBalance}
-              onChange={(e) => setBankBalance(e.target.value)}
+              value={bankBalanceDisplay}
+              InputProps={{ readOnly: true }}
+              helperText={fromField ? "Book balance (sum of bank transactions)" : "Select a bank account"}
             />
           </Grid>
         </Grid>

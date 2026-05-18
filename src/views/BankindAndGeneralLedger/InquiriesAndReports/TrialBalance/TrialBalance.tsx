@@ -18,8 +18,6 @@ import {
   TablePagination,
   Checkbox,
   FormControlLabel,
-  ListSubheader,
-  MenuItem,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
@@ -27,6 +25,8 @@ import { useQuery } from "@tanstack/react-query";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
+import DimensionSelect from "../../../../components/DimensionSelect";
 
 interface Row {
   id: number;
@@ -70,8 +70,7 @@ export default function TrialBalance() {
     (chartTypes as any[]).forEach((chartType: any) => {
       mapping[String(chartType.id)] = chartType.name || chartType.type_name || `Type ${chartType.id}`;
     });
-    
-    // Fallback to hardcoded mapping if no data
+
     if (Object.keys(mapping).length === 0) {
       return {
         "1": "Current Assets",
@@ -88,14 +87,14 @@ export default function TrialBalance() {
         "12": "General and Adminitrative Expenses",
       };
     }
-    
+
     return mapping;
   }, [chartTypes]);
 
-  // Create dynamic mapping from account types to classes based on direct relationships
+  // Create dynamic mapping from account types to classes
   const accountTypeToClassMap = useMemo(() => {
     const mapping: Record<string, { classId: number; className: string }> = {};
-    
+
     (chartTypes as any[]).forEach((chartType: any) => {
       const classId = chartType.class_id;
       const classObj = (chartClasses as any[]).find(c => c.cid === classId);
@@ -106,94 +105,55 @@ export default function TrialBalance() {
         };
       }
     });
-    
+
     return mapping;
   }, [chartTypes, chartClasses]);
 
-  // Group chart masters by descriptive account type for the select dropdown
-  const groupedChartMasters = useMemo(() => {
-    const groups: Record<string, any[]> = {};
-    (chartMasters as any[]).forEach((acc: any) => {
-      const typeText = accountTypeMap[String(acc.account_type)] || "Unknown";
-      if (!groups[typeText]) groups[typeText] = [];
-      groups[typeText].push(acc);
-    });
-    // sort each group's accounts by account_code for stable order
-    Object.values(groups).forEach((arr) => arr.sort((a: any, b: any) => (String(a.account_code || "")).localeCompare(String(b.account_code || ""))));
-    return groups;
-  }, [chartMasters]);
-
   // Search form state
-  const [selectedAccount, setSelectedAccount] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [dimension, setDimension] = useState("");
   const [noZeroValues, setNoZeroValues] = useState(false);
   const [onlyBalance, setOnlyBalance] = useState(false);
   const [groupTotalsOnly, setGroupTotalsOnly] = useState(false);
-  const [openAccountSelect, setOpenAccountSelect] = useState(false);
 
-  // Transform chart masters into trial balance rows with realistic amounts
+  // Fetch trial balance data
+  const { data: apiRows = [], isLoading, refetch } = useQuery({
+    queryKey: ["trialBalance", fromDate, toDate, dimension, noZeroValues, onlyBalance, groupTotalsOnly],
+    queryFn: async () => {
+      try {
+        const response = await api.post("/api/trial-balance/search", {
+          fromDate,
+          toDate,
+          dimension,
+          noZeroValues,
+          onlyBalance,
+          groupTotalsOnly,
+        });
+        return response.data || [];
+      } catch (error) {
+        console.error("Trial balance search failed:", error);
+        return [];
+      }
+    },
+    enabled: false,
+  });
+
+  // Transform API data to Row format
   const rows: Row[] = useMemo(() => {
-    return (chartMasters as any[]).map((account: any, index: number) => {
-      // Generate realistic trial balance amounts based on account type
-      const baseAmount = Math.floor(Math.random() * 10000) + 1000;
-      
-      // Different account types have different balance patterns
-      let broughtForwardDebit = "0.00";
-      let broughtForwardCredit = "0.00";
-      let thisPeriodDebit = "0.00";
-      let thisPeriodCredit = "0.00";
-      let balanceDebit = "0.00";
-      let balanceCredit = "0.00";
-
-      // Asset accounts typically have debit balances
-      if ([1, 2, 3].includes(account.account_type)) {
-        broughtForwardDebit = (baseAmount * 0.8).toFixed(2);
-        thisPeriodDebit = (baseAmount * 0.3).toFixed(2);
-        thisPeriodCredit = (baseAmount * 0.2).toFixed(2);
-        const netDebit = parseFloat(broughtForwardDebit) + parseFloat(thisPeriodDebit) - parseFloat(thisPeriodCredit);
-        balanceDebit = netDebit.toFixed(2);
-      }
-      // Liability and equity accounts typically have credit balances
-      else if ([4, 5, 6, 7].includes(account.account_type)) {
-        broughtForwardCredit = (baseAmount * 0.8).toFixed(2);
-        thisPeriodCredit = (baseAmount * 0.3).toFixed(2);
-        thisPeriodDebit = (baseAmount * 0.2).toFixed(2);
-        const netCredit = parseFloat(broughtForwardCredit) + parseFloat(thisPeriodCredit) - parseFloat(thisPeriodDebit);
-        balanceCredit = netCredit.toFixed(2);
-      }
-      // Revenue accounts typically have credit balances (accumulated)
-      else if ([8, 9].includes(account.account_type)) {
-        broughtForwardCredit = (baseAmount * 2).toFixed(2);
-        thisPeriodCredit = (baseAmount * 0.5).toFixed(2);
-        thisPeriodDebit = (baseAmount * 0.1).toFixed(2);
-        const netCredit = parseFloat(broughtForwardCredit) + parseFloat(thisPeriodCredit) - parseFloat(thisPeriodDebit);
-        balanceCredit = netCredit.toFixed(2);
-      }
-      // Expense accounts typically have debit balances (accumulated)
-      else if ([10, 11, 12].includes(account.account_type)) {
-        broughtForwardDebit = (baseAmount * 1.5).toFixed(2);
-        thisPeriodDebit = (baseAmount * 0.4).toFixed(2);
-        thisPeriodCredit = (baseAmount * 0.05).toFixed(2);
-        const netDebit = parseFloat(broughtForwardDebit) + parseFloat(thisPeriodDebit) - parseFloat(thisPeriodCredit);
-        balanceDebit = netDebit.toFixed(2);
-      }
-
-      return {
-        id: index + 1,
-        account: account.account_code || `ACC${index + 1}`,
-        accountName: account.account_name || `Account ${index + 1}`,
-        accountType: account.account_type || 1,
-        broughtForwardDebit,
-        broughtForwardCredit,
-        thisPeriodDebit,
-        thisPeriodCredit,
-        balanceCredit,
-        balanceDebit,
-      };
-    });
-  }, [chartMasters]);
+    return (apiRows as any[]).map((item: any, index: number) => ({
+      id: item.id || index + 1,
+      account: item.account || "",
+      accountName: item.accountName || "",
+      accountType: item.accountType || 0,
+      broughtForwardDebit: item.broughtForwardDebit?.toString() || "0.00",
+      broughtForwardCredit: item.broughtForwardCredit?.toString() || "0.00",
+      thisPeriodDebit: item.thisPeriodDebit?.toString() || "0.00",
+      thisPeriodCredit: item.thisPeriodCredit?.toString() || "0.00",
+      balanceCredit: item.balanceCredit?.toString() || "0.00",
+      balanceDebit: item.balanceDebit?.toString() || "0.00",
+    }));
+  }, [apiRows]);
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -203,37 +163,34 @@ export default function TrialBalance() {
   // Group rows by class and account type for display
   const groupedRows = useMemo(() => {
     const classGroups: Record<string, Record<string, Row[]>> = {};
-    
-    // First, create entries for all chart classes (so new classes appear even if they have no accounts)
+
     (chartClasses as any[]).forEach((chartClass: any) => {
       const className = chartClass.class_name;
       if (!classGroups[className]) {
         classGroups[className] = {};
       }
     });
-    
-    // Then group accounts by their account types within classes using direct mapping
-    paginatedRows.forEach((row) => {
+
+    rows.forEach((row) => {
       const accountTypeId = String(row.accountType);
       const classInfo = accountTypeToClassMap[accountTypeId];
-      
+
       if (classInfo) {
         const className = classInfo.className;
         if (!classGroups[className]) {
           classGroups[className] = {};
         }
-        
+
         const typeText = accountTypeMap[accountTypeId] || "Unknown";
         if (!classGroups[className][typeText]) {
           classGroups[className][typeText] = [];
         }
         classGroups[className][typeText].push(row);
       }
-      // Skip accounts that don't belong to any class
     });
-    
+
     return classGroups;
-  }, [paginatedRows, accountTypeMap, accountTypeToClassMap]);
+  }, [rows, accountTypeMap, accountTypeToClassMap]);
 
   const handleChangePage = (_event: unknown, newPage: number) => setPage(newPage);
   const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -279,12 +236,11 @@ export default function TrialBalance() {
           </Grid>
 
           <Grid item xs={12} sm={4}>
-            <TextField
-              fullWidth
-              size="small"
+            <DimensionSelect
               label="Dimension"
               value={dimension}
-              onChange={(e) => setDimension(e.target.value)}
+              onChange={setDimension}
+              emptyLabel="All dimensions"
             />
           </Grid>
 
@@ -328,10 +284,11 @@ export default function TrialBalance() {
             <Box sx={{ display: 'flex', justifyContent: 'flex-end' }}>
               <Button
                 variant="contained"
-                onClick={() => console.log("Trial Balance search", { selectedAccount, fromDate, toDate, dimension, noZeroValues, onlyBalance, groupTotalsOnly })}
+                onClick={() => refetch()}
+                disabled={isLoading}
                 sx={{ height: '40px', width: '200px' }}
               >
-                Show
+                {isLoading ? "Loading..." : "Show"}
               </Button>
             </Box>
           </Grid>
@@ -360,7 +317,6 @@ export default function TrialBalance() {
 
           <TableBody>
             {Object.entries(groupedRows).map(([className, typeGroups]) => {
-              // Calculate class totals
               const allClassRows = Object.values(typeGroups).flat();
               const classTotals = {
                 broughtForwardDebit: allClassRows.reduce((sum, r) => sum + (parseFloat(r.broughtForwardDebit) || 0), 0),
@@ -373,7 +329,6 @@ export default function TrialBalance() {
 
               return (
                 <React.Fragment key={className}>
-                  {/* Class Header */}
                   <TableRow sx={{ backgroundColor: "#1565c0", borderTop: "3px solid #0d47a1" }}>
                     <TableCell colSpan={8} sx={{ fontWeight: "bold", fontSize: "1.2em", color: "white", textAlign: "center" }}>
                       {(() => {
@@ -384,9 +339,7 @@ export default function TrialBalance() {
                     </TableCell>
                   </TableRow>
 
-                  {/* Type Groups within Class */}
                   {Object.entries(typeGroups).map(([typeName, groupRows]) => {
-                    // Calculate group totals
                     const groupTotals = {
                       broughtForwardDebit: groupRows.reduce((sum, r) => sum + (parseFloat(r.broughtForwardDebit) || 0), 0),
                       broughtForwardCredit: groupRows.reduce((sum, r) => sum + (parseFloat(r.broughtForwardCredit) || 0), 0),
@@ -398,14 +351,12 @@ export default function TrialBalance() {
 
                     return (
                       <React.Fragment key={typeName}>
-                        {/* Group Header */}
                         <TableRow sx={{ backgroundColor: "#e3f2fd", borderTop: "2px solid #1976d2" }}>
                           <TableCell colSpan={8} sx={{ fontWeight: "bold", fontSize: "1.1em", color: "#1976d2" }}>
                             {typeName}
                           </TableCell>
                         </TableRow>
 
-                        {/* Group Rows */}
                         {groupRows.map((r) => (
                           <TableRow key={r.id} hover>
                             <TableCell sx={{ borderRight: "2px solid #e0e0e0" }}>{r.account}</TableCell>
@@ -419,7 +370,6 @@ export default function TrialBalance() {
                           </TableRow>
                         ))}
 
-                        {/* Group Subtotal */}
                         <TableRow sx={{ backgroundColor: "#f5f5f5", borderTop: "1px solid #e0e0e0" }}>
                           <TableCell colSpan={2} sx={{ fontWeight: "bold", borderRight: "2px solid #e0e0e0", paddingLeft: 4 }}>
                             Subtotal - {typeName}:
@@ -447,7 +397,6 @@ export default function TrialBalance() {
                     );
                   })}
 
-                  {/* Class Subtotal */}
                   <TableRow sx={{ backgroundColor: "#e8eaf6", borderTop: "2px solid #3f51b5" }}>
                     <TableCell colSpan={2} sx={{ fontWeight: "bold", borderRight: "2px solid #e0e0e0", paddingLeft: 2, fontSize: "1.1em", color: "#3f51b5" }}>
                       {(() => {
@@ -479,7 +428,6 @@ export default function TrialBalance() {
               );
             })}
 
-            {/* Grand Total Row */}
             <TableRow sx={{ backgroundColor: "#e8f5e8", borderTop: "3px solid #4caf50" }}>
               <TableCell colSpan={2} sx={{ fontWeight: "bold", borderRight: "2px solid #e0e0e0", fontSize: "1.1em", color: "#2e7d32" }}>
                 GRAND TOTAL {toDate ? ` - ${toDate}` : ''}:

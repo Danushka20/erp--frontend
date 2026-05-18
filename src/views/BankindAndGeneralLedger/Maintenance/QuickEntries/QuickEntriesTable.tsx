@@ -25,13 +25,8 @@ import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import SearchBar from "../../../../components/SearchBar";
 import theme from "../../../../theme";
-
-// Dummy data
-const getQuickEntriesList = async () => [
-  { id: 1, description: "Cash Sales", type: "Bank Deposit", usage: "Retail sales without invoice" },
-  { id: 2, description: "Maintenance", type: "Credit", usage: "" },
-  { id: 3, description: "Phone", type: "Supplier Invoice/Credit", usage: "" },
-];
+import { deleteQuickEntry, getQuickEntries } from "../../../../api/QuickEntry/QuickEntryApi";
+import { useSnackbar } from "notistack";
 
 function QuickEntriesTable() {
   const [page, setPage] = useState(0);
@@ -39,10 +34,11 @@ function QuickEntriesTable() {
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
   const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
 
-  const { data: quickEntriesData = [] } = useQuery({
+  const { data: quickEntriesData = [], refetch } = useQuery({
     queryKey: ["quickEntries"],
-    queryFn: getQuickEntriesList,
+    queryFn: getQuickEntries,
   });
 
   // Filter with search
@@ -53,9 +49,9 @@ function QuickEntriesTable() {
     const lowerQuery = searchQuery.toLowerCase();
     return quickEntriesData.filter(
       (item) =>
-        item.description.toLowerCase().includes(lowerQuery) ||
-        item.type.toLowerCase().includes(lowerQuery) ||
-        item.usage.toLowerCase().includes(lowerQuery)
+        (item.name ?? item.description ?? "").toLowerCase().includes(lowerQuery) ||
+        (item.entry_type ?? "").toLowerCase().includes(lowerQuery) ||
+        (item.usage ?? "").toLowerCase().includes(lowerQuery)
     );
   }, [quickEntriesData, searchQuery]);
 
@@ -70,8 +66,15 @@ function QuickEntriesTable() {
     setPage(0);
   };
 
-  const handleDelete = (id: number) => {
-    alert(`Delete Quick Entry with id: ${id}`);
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Delete this quick entry?")) return;
+    try {
+      await deleteQuickEntry(id);
+      enqueueSnackbar("Quick entry deleted.", { variant: "success" });
+      refetch();
+    } catch {
+      enqueueSnackbar("Failed to delete quick entry.", { variant: "error" });
+    }
   };
 
   const breadcrumbItems = [
@@ -159,9 +162,9 @@ function QuickEntriesTable() {
                 paginatedEntries.map((item, index) => (
                   <TableRow key={item.id} hover>
                     <TableCell>{page * rowsPerPage + index + 1}</TableCell>
-                    <TableCell>{item.description}</TableCell>
-                    <TableCell>{item.type}</TableCell>
-                    <TableCell>{item.usage}</TableCell>
+                    <TableCell>{item.name ?? item.description}</TableCell>
+                    <TableCell>{item.entry_type ?? (item as any).type}</TableCell>
+                    <TableCell>{item.usage ?? ""}</TableCell>
                     <TableCell align="center">
                       <Stack direction="row" spacing={1} justifyContent="center">
                         <Button

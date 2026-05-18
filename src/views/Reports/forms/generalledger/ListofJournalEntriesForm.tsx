@@ -14,6 +14,7 @@ import {
   Select,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getTransTypes } from "../../../../api/Reflines/TransTypesApi";
 
 interface BankStatementFormData {
@@ -64,10 +65,9 @@ export default function ListofJournalEntriesForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {

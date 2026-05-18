@@ -17,7 +17,9 @@ import Breadcrumb from "../../components/BreadCrumb";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { PERMISSION_ID_MAP } from "../../permissions/map";
-import { reportClasses } from "./reportClasses"; // <-- your external list
+import { reportClasses } from "./reportClasses";
+import { ReportGenerationProvider } from "../../context/ReportGenerationContext";
+import { reportKeyFromTitle } from "./reportKeys";
 
 // Permission mapping for report classes
 const REPORT_CLASS_PERMISSIONS: Record<string, number> = {
@@ -224,8 +226,13 @@ export default function Reports() {
 
             <Divider sx={{ mb: 2 }} />
 
-            {LoadedForm ? (
-              <LoadedForm />
+            {LoadedForm && selectedReport ? (
+              <ReportGenerationProvider
+                reportKey={reportKeyFromTitle(selectedReport)}
+                reportTitle={selectedReport}
+              >
+                <LoadedForm />
+              </ReportGenerationProvider>
             ) : selectedReport ? (
               <Typography color="text.secondary">
                 Loading form for "{selectedReport}"...

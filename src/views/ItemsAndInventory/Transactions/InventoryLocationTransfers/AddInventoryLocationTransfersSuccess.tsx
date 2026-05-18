@@ -59,9 +59,21 @@ export default function AddInventoryLocationTransfersSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
+            onClick={() =>
+              navigate("/itemsandinventory/transactions/gl-journal-entries", {
+                state: { reference, date, trans_type: 16 },
+              })
+            }
+          >
+            2. View the GL Journal Entries for this transfer
+          </Button>
+
+          <Button
+            variant="outlined"
+            sx={{ width: '500px' }}
             onClick={() => navigate("/itemsandinventory/transactions/inventory-location-transfer")}
           >
-            2. Enter another inventory transfer
+            3. Enter another inventory transfer
           </Button>
         </Stack>
       </Paper>

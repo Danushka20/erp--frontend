@@ -122,6 +122,7 @@ export default function UpdateCompanySetupForm() {
   const [errorMessage, setErrorMessage] = useState("");
   const [open, setOpen] = useState(false);
   const [companyId, setCompanyId] = useState<string | null>(null);
+  const [logoPreviewUrl, setLogoPreviewUrl] = useState<string | null>(null);
   useEffect(() => {
     const loadCurrencies = async () => {
       try {
@@ -186,6 +187,7 @@ export default function UpdateCompanySetupForm() {
             new_company_logo: null, // reset file input
           });
           setCompanyId(company.id);
+          setLogoPreviewUrl(company.company_logo_url ?? null);
         }
       } catch (error) {
         console.error("Failed to fetch company setup:", error);
@@ -234,6 +236,9 @@ export default function UpdateCompanySetupForm() {
       value = param;
     } else if (target.type === 'file') {
       value = target.files ? target.files[0] : null;
+      if (value instanceof File) {
+        setLogoPreviewUrl(URL.createObjectURL(value));
+      }
     } else {
       value = target.value;
     }
@@ -276,11 +281,7 @@ export default function UpdateCompanySetupForm() {
         setOpen(true);
       } catch (error: any) {
         console.error(error);
-        setErrorMessage(
-          error?.response?.data?.message ||
-          "Failed to save company setup Please try again."
-        );
-        setErrorOpen(true);
+        // API interceptor shows a user-friendly MessageDialog
       }
     }
   };
@@ -423,7 +424,12 @@ export default function UpdateCompanySetupForm() {
 
               <Box sx={{ mt: 2 }}>
                 <Typography variant="body1">New Company Logo (.jpg)</Typography>
-                <input type="file" name="new_company_logo" onChange={handleChange} />
+                <input type="file" name="new_company_logo" accept="image/*" onChange={handleChange} />
+                {logoPreviewUrl && (
+                  <Box sx={{ mt: 1 }}>
+                    <img src={logoPreviewUrl} alt="Company logo preview" style={{ maxHeight: 80, maxWidth: 200 }} />
+                  </Box>
+                )}
               </Box>
 
               <FormControlLabel

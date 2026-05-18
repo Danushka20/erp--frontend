@@ -14,6 +14,8 @@ import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
 import { getSalesAreas, SalesArea } from "../../../../api/SalesMaintenance/salesService";
 import { getSalesPersons, SalesPerson } from "../../../../api/SalesPerson/SalesPersonApi";
+import { generateCustomerTrialBalanceReport } from "../../../../api/Reports/ReportsApi";
+import { useSnackbar } from "notistack";
 
 interface Customer {
   debtor_no: number;
@@ -37,6 +39,7 @@ interface CustomerTrialBalanceFormData {
 export default function CustomerTrialBalanceForm() {
   const muiTheme = useTheme();
   const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+  const { enqueueSnackbar } = useSnackbar();
 
   const [formData, setFormData] = useState<CustomerTrialBalanceFormData>({
     startDate: "",
@@ -97,10 +100,30 @@ export default function CustomerTrialBalanceForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleGenerate = () => {
+  const handleGenerate = async () => {
     if (!validate()) return;
 
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    try {
+      const blob = await generateCustomerTrialBalanceReport({
+        startDate: formData.startDate,
+        endDate: formData.endDate,
+        from_customer: formData.customer === 'NoFilter' ? null : formData.customer,
+        to_customer: formData.customer === 'NoFilter' ? null : formData.customer,
+        currency: formData.currencyFilter === 'NoFilter' ? 'all' : formData.currencyFilter,
+        suppressZeros: formData.suppressZeros
+      });
+      const url = window.URL.createObjectURL(new Blob([blob]));
+      const link = document.createElement("a");
+      link.href = url;
+      link.setAttribute("download", `customer_trial_balance_${formData.startDate}_to_${formData.endDate}.pdf`);
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      enqueueSnackbar("Report generated successfully", { variant: "success" });
+    } catch (error) {
+      console.error("Failed to generate report:", error);
+      enqueueSnackbar("Failed to generate report", { variant: "error" });
+    }
   };
 
   if (loading) {

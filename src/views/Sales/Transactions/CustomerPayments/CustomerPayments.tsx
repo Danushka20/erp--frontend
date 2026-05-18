@@ -22,7 +22,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getBranches } from "../../../../api/CustomerBranch/CustomerBranchApi";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
-// import { getDimensions } from "../../../../api/Dimension/DimensionApi"; // hypothetical API
+import DimensionSelect from "../../../../components/DimensionSelect";
 import { getDebtorTrans, createDebtorTran, updateDebtorTran } from "../../../../api/DebtorTrans/DebtorTransApi";
 import { createBankTrans } from "../../../../api/BankTrans/BankTransApi";
 import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
@@ -335,7 +335,7 @@ export default function CustomerPayments() {
         prep_amount: 0,
         rate: 1,
         ship_via: null,
-        dimension_id: 0,
+        dimension_id: Number(dimension) || 0,
         dimension2_id: 0,
         payment_terms: null,
         tax_included: 0,
@@ -574,19 +574,12 @@ export default function CustomerPayments() {
                 value={bankCharge}
                 onChange={(e) => setBankCharge(Number(e.target.value))}
               />
-              <TextField
+              <DimensionSelect
                 label="Dimension"
-                fullWidth
-                size="small"
                 value={dimension}
-                onChange={(e) => setDimension(e.target.value)}
-              >
-                {/* {dimensions.map((d: any) => (
-                  <MenuItem key={d.id} value={d.id}>
-                    {d.name}
-                  </MenuItem>
-                ))} */}
-              </TextField>
+                onChange={setDimension}
+                dimensionType={1}
+              />
             </Stack>
           </Grid>
         </Grid>

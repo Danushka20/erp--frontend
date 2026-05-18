@@ -1,23 +1,36 @@
 ﻿// apiClient.ts
-import axios from "axios";
-
-const token = localStorage.getItem("token");
+import axios, { AxiosRequestHeaders } from "axios";
+import { getFriendlyApiErrorMessage } from "../utils/apiErrorMessage";
+import { showGlobalError } from "../context/MessageDialogContext";
 
 const api = axios.create({
-  baseURL: "http://127.0.0.1:8000",
-  headers: {
-    Authorization: token ? `Bearer ${token}` : "",
-  },
+  baseURL: import.meta.env.VITE_API_BASE_URL || "http://127.0.0.1:8000",
 });
 
-// Optional: dynamically attach token on every request
 api.interceptors.request.use((config) => {
   const token = localStorage.getItem("token");
   if (token) {
-    config.headers["Authorization"] = `Bearer ${token}`;
+    if (!config.headers) {
+      config.headers = {} as AxiosRequestHeaders;
+    }
+    config.headers.Authorization = `Bearer ${token}`;
   }
   return config;
 });
 
-export default api;
+api.interceptors.response.use(
+  (response) => response,
+  (error) => {
+    const config = error?.config ?? error?.response?.config;
+    const skipDialog = config?.skipErrorDialog === true;
+    const isBlob = config?.responseType === "blob";
 
+    if (!skipDialog && !isBlob) {
+      showGlobalError(getFriendlyApiErrorMessage(error?.response ?? error));
+    }
+
+    return Promise.reject(error?.response ?? error);
+  }
+);
+
+export default api;

@@ -181,6 +181,7 @@ import InstallThemes from "./views/Setup/Maintenance/InstallActivateThemes/Insta
 import SoftwareUpdateTable from "./views/Setup/Maintenance/SoftwareUpgrade/SoftwareUpgrade";
 import InstallChartOfAccounts from "./views/Setup/Maintenance/InstallChartOfAccounts/InstallChartOfAccounts";
 import SystemDiagnostics from "./views/Setup/Maintenance/SystemDiagnostic/SystemDiagnostics";
+import UserLoginLogs from "./views/Setup/Maintenance/UserLoginLogs/UserLoginLogs";
 import UpdateGeneralSettingsForm from "./views/Sales/Maintenance/AddManageCustomers/GeneralSettingsForm/UpdateGeneralSettingsForm";
 import TransactionReferencesTable from "./views/Setup/CompanySetup/TransactionReferences/TransactionReferencesTable";
 import AddTransactionReferencesForm from "./views/Setup/CompanySetup/TransactionReferences/AddTransactionReferencesForm";
@@ -253,11 +254,16 @@ import ViewCustomerPayments from "./views/Sales/Transactions/CustomerPayments/Vi
 import CustomerCreditNotesSuccess from "./views/Sales/Transactions/CustomerCreditNotes/CustomerCreditNotesSuccess";
 import ViewCustomerCreditNotes from "./views/Sales/Transactions/CustomerCreditNotes/ViewCustomerCreditNotes";
 import ViewDirectInvoice from "./views/Sales/Transactions/DirectInvoice/viewDirectInvoice";
+import ViewSalesGLJournalEntries from "./views/Sales/Transactions/GLJournalEntries/ViewSalesGLJournalEntries";
+import ViewPurchasesGLJournalEntries from "./views/Purchases/Transactions/GLJournalEntries/ViewPurchasesGLJournalEntries";
+import ViewInventoryGLJournalEntries from "./views/ItemsAndInventory/Transactions/GLJournalEntries/ViewInventoryGLJournalEntries";
+import ViewFixedAssetsGLJournalEntries from "./views/FixedAssets/Transactions/GLJournalEntries/ViewFixedAssetsGLJournalEntries";
 
 
 import Deposits from "./views/BankindAndGeneralLedger/Transactions/Deposit/Deposit";
 import BankAccountTransfers from "./views/BankindAndGeneralLedger/Transactions/BankAccountTransfers/BankAccountTransfers";
 import JournalEntry from "./views/BankindAndGeneralLedger/Transactions/JournalEntry/JournalEntry";
+import ClosingGlTransactions from "./views/BankindAndGeneralLedger/Maintenance/ClosingGlTransactions/ClosingGlTransactions";
 import BudgetEntry from "./views/BankindAndGeneralLedger/Transactions/BudgetEntry/BudgetEntry";
 import ReconcileBankAccount from "./views/BankindAndGeneralLedger/Transactions/ReconcileBankAccount/ReconcileBankAccount";
 import JournalInquiry from "./views/BankindAndGeneralLedger/InquiriesAndReports/JournalInquiry/JournalInquiry";
@@ -270,6 +276,7 @@ import ProfitAndLossDrilldown from "./views/BankindAndGeneralLedger/InquiriesAnd
 import PaymentsSuccess from "./views/BankindAndGeneralLedger/Transactions/Payments/PaymentsSuccess";
 import GLPostings from "./views/BankindAndGeneralLedger/Transactions/Payments/GLPostings";
 import DepositSuccess from "./views/BankindAndGeneralLedger/Transactions/Deposit/DepositSuccess";
+import RevenueCostAccruals from "./views/BankindAndGeneralLedger/Transactions/RevenueCostAccruals/RevenueCostAccruals";
 import BankAccountTransferSuccess from "./views/BankindAndGeneralLedger/Transactions/BankAccountTransfers/BankAccountTransferSuccess";
 import JournalEntrySuccess from "./views/BankindAndGeneralLedger/Transactions/JournalEntry/JournalEntrySuccess";
 import ViewJournalEntry from "./views/BankindAndGeneralLedger/Transactions/JournalEntry/ViewJournalEntry";
@@ -339,6 +346,8 @@ import ViewFixedAssetsSale from "./views/FixedAssets/Transactions/FixedAssetsSal
 import FixedAssetsMovements from "./views/FixedAssets/InquiriesAndReports/FixedAssetsMovements/FixedAssetsMovements";
 import FixedAssetsDisposalSuccess from "./views/FixedAssets/Transactions/FixedAssetsDisposal/FixedAssetsDisposalSuccess";
 import ViewFixedAssetsDisposal from "./views/FixedAssets/Transactions/FixedAssetsDisposal/ViewFixedAssetsDisposal";
+import ProcessDepreciation from "./views/FixedAssets/Transactions/ProcessDepreciation/ProcessDepreciation";
+import ProcessDepreciationSuccess from "./views/FixedAssets/Transactions/ProcessDepreciation/ProcessDepreciationSuccess";
 import UpdateSalesOrderEntry from "./views/Sales/Transactions/SalesOrderEntry/UpdateSalesOrderEntry";
 import UpdateCustomerInvoice from "./views/Sales/Transactions/CustomerInvoice/UpdateCustomerInvoice";
 import UpdateCustomerInvoiceSuccess from "./views/Sales/Transactions/CustomerInvoice/UpdateCustomerInvoiceSuccess";
@@ -1073,8 +1082,16 @@ const AppRoutes = () => {
             element={withLayout(MainLayout, SoftwareUpdateTable)}
           />
           <Route
-            path="system-diagnostics"
+            path="maintenance/system-diagnostics"
             element={withLayout(MainLayout, SystemDiagnostics)}
+          />
+          <Route
+            path="maintenance/user-login-logs"
+            element={withLayout(MainLayout, UserLoginLogs)}
+          />
+          <Route
+            path="companysetup/user-login-activity"
+            element={withLayout(MainLayout, UserLoginLogs)}
           />
         </Route>
         
@@ -1277,6 +1294,14 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Direct sales delivery']}>
               {withLayout(MainLayout, ViewDirectInvoice)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/sales/transactions/gl-journal-entries"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Direct sales delivery']}>
+              {withLayout(MainLayout, ViewSalesGLJournalEntries)}
             </ProtectedRoute>
           }
         />
@@ -1961,6 +1986,14 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/purchase/transactions/gl-journal-entries"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Purchase Transactions']}>
+              {withLayout(MainLayout, ViewPurchasesGLJournalEntries)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/purchase/transactions/direct-supplier-invoice"
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Purchase Transactions']}>
@@ -2254,6 +2287,14 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Inventory Operations']}>
               {withLayout(MainLayout, ViewInventoryLocationTransfer)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/itemsandinventory/transactions/gl-journal-entries"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Inventory Operations']}>
+              {withLayout(MainLayout, ViewInventoryGLJournalEntries)}
             </ProtectedRoute>
           }
         />
@@ -2906,6 +2947,30 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/fixedassets/transactions/process-depreciation"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Fixed Assets Operations']}>
+              {withLayout(MainLayout, ProcessDepreciation)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/fixedassets/transactions/process-depreciation/success"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Fixed Assets Operations']}>
+              {withLayout(MainLayout, ProcessDepreciationSuccess)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/fixedassets/transactions/gl-journal-entries"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Fixed Assets Operations']}>
+              {withLayout(MainLayout, ViewFixedAssetsGLJournalEntries)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/fixedassets/inquiriesandreports"
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Fixed Assets Analytics']}>
@@ -3050,7 +3115,7 @@ const AppRoutes = () => {
           }
         />
         <Route
-          path="/dimension/transactions/edit-dimension-entry"
+          path="/dimension/transactions/edit-dimension-entry/:id"
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Dimension entry']}>
               {withLayout(MainLayout, EditDimensionEntry)}
@@ -3133,6 +3198,22 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/bankingandgeneralledger/transactions/payments"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
+              {withLayout(MainLayout, Payments)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/bankingandgeneralledger/transactions/payments/success"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
+              {withLayout(MainLayout, PaymentsSuccess)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/bankingandgeneralledger/transactions/bankingandgeneralledger-quotation-entry"
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
@@ -3157,6 +3238,22 @@ const AppRoutes = () => {
           }
         />
         <Route
+          path="/bankingandgeneralledger/transactions/deposits"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
+              {withLayout(MainLayout, Deposits)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/bankingandgeneralledger/transactions/deposits/success"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
+              {withLayout(MainLayout, DepositSuccess)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
           path="/bankingandgeneralledger/transactions/bankingandgeneralledger-order-entry"
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
@@ -3169,6 +3266,14 @@ const AppRoutes = () => {
           element={
             <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
               {withLayout(MainLayout, DepositSuccess)}
+            </ProtectedRoute>
+          }
+        />
+        <Route
+          path="/bankingandgeneralledger/transactions/revenue-cost-accruals"
+          element={
+            <ProtectedRoute required={PERMISSION_ID_MAP['Banking & GL Transactions']}>
+              {withLayout(MainLayout, RevenueCostAccruals)}
             </ProtectedRoute>
           }
         />
@@ -3518,6 +3623,10 @@ const AppRoutes = () => {
               {withLayout(MainLayout, RevaluateCurrenciesForm)}
             </ProtectedRoute>
           }
+        />
+        <Route
+          path="/bankingandgeneralledger/maintenance/closing-gl-transactions"
+          element={withLayout(MainLayout, ClosingGlTransactions)}
         />
 
         <Route

@@ -1,55 +1,28 @@
-// src/api/BankTransApi.ts
-import axios from 'axios';
+import api from "../apiClient";
 
-const BASE_URL = 'http://127.0.0.1:8000/api/bank-trans';
+const BASE_URL = "/api/bank-trans";
 
 export const getBankTrans = async () => {
-  try {
-    const response = await axios.get(BASE_URL);
-    return response.data;
-  } catch (error: any) {
-    console.error('Error fetching bank transactions:', error);
-    throw error;
-  }
+  const response = await api.get(BASE_URL);
+  return response.data;
 };
 
 export const getBankTransById = async (id: number) => {
-  try {
-    const response = await axios.get(`${BASE_URL}/${id}`);
-    return response.data;
-  } catch (error: any) {
-    console.error(`Error fetching bank transaction ${id}:`, error);
-    throw error;
-  }
+  const response = await api.get(`${BASE_URL}/${id}`);
+  return response.data;
 };
 
-export const createBankTrans = async (data: any) => {
-  try {
-    const response = await axios.post(BASE_URL, data);
-    return response.data;
-  } catch (error: any) {
-    console.error('Error creating bank transaction:', error);
-    throw error;
-  }
+export const createBankTrans = async (data: Record<string, unknown>) => {
+  const response = await api.post(BASE_URL, data);
+  return response.data;
 };
 
-export const updateBankTrans = async (id: number, data: any) => {
-  try {
-    const response = await axios.put(`${BASE_URL}/${id}`, data);
-    return response.data;
-  } catch (error: any) {
-    console.error(`Error updating bank transaction ${id}:`, error);
-    throw error;
-  }
+export const updateBankTrans = async (id: number, data: Record<string, unknown>) => {
+  const response = await api.put(`${BASE_URL}/${id}`, data);
+  return response.data;
 };
 
 export const deleteBankTrans = async (id: number) => {
-  try {
-    const response = await axios.delete(`${BASE_URL}/${id}`);
-    return response.data;
-  } catch (error: any) {
-    console.error(`Error deleting bank transaction ${id}:`, error);
-    throw error;
-  }
+  const response = await api.delete(`${BASE_URL}/${id}`);
+  return response.data;
 };
-

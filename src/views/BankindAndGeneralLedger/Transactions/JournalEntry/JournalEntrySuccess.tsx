@@ -51,9 +51,19 @@ export default function JournalEntrySuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
+            onClick={() =>
+              navigate("/bankingandgeneralledger/transactions/gl-postings", { state })
+            }
+          >
+            1. View GL postings for this journal entry
+          </Button>
+
+          <Button
+            variant="outlined"
+            sx={{ width: '500px' }}
             onClick={() => navigate("/bankingandgeneralledger/transactions/journal-entry/view", { state })}
           >
-            1. View this journal entry
+            2. View this journal entry
           </Button>
 
           <Button
@@ -61,7 +71,7 @@ export default function JournalEntrySuccess() {
             sx={{ width: '500px' }}
             onClick={() => navigate("/bankingandgeneralledger/transactions/journal-entry")}
           >
-            2. Enter new journal entry
+            3. Enter new journal entry
           </Button>
 
           <Button
@@ -69,7 +79,7 @@ export default function JournalEntrySuccess() {
             sx={{ width: '500px' }}
             onClick={() => navigate("/bankingandgeneralledger/transactions/journal-entry/add-attachment", { state })}
           >
-            3. Add an attachment
+            4. Add an attachment
           </Button>
         </Stack>
       </Paper>

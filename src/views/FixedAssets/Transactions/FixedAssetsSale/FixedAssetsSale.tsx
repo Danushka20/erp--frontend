@@ -36,9 +36,13 @@ import { getItemCategories } from "../../../../api/ItemCategories/ItemCategories
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import { postFaSale } from "../../../../api/FixedAssets/FaTransactionApi";
+import { useSnackbar } from "notistack";
 
 export default function FixedAssetsSale() {
     const navigate = useNavigate();
+    const { enqueueSnackbar } = useSnackbar();
+    const [submitting, setSubmitting] = useState(false);
 
     // ===== Form fields =====
     const [customer, setCustomer] = useState("");
@@ -154,22 +158,45 @@ export default function FixedAssetsSale() {
         }
     }, [customer, customers]);
 
-    const handlePlaceQuotation = () => {
-        if (!customer || rows.length === 0) return;
-        console.log({
-            customer,
-            branch,
-            reference,
-            invoiceDate,
-            payment,
-            priceList,
-            rows,
-            deliverFrom,
-            cashAccount,
-            comments,
-        });
-        alert("Quotation placed successfully!");
-        navigate(-1);
+    const faItems = (items as { mb_flag?: number; stock_id?: string; id?: string }[]).filter(
+        (it) => Number(it.mb_flag) === 4
+    );
+
+    const handlePlaceQuotation = async () => {
+        if (!customer) {
+            enqueueSnackbar("Select a customer.", { variant: "warning" });
+            return;
+        }
+        const lines = rows
+            .filter((r) => r.selectedItemId && Number(r.quantity) > 0)
+            .map((r) => ({
+                stock_id: String(r.selectedItemId),
+                quantity: Number(r.quantity),
+                price: Number(r.priceAfterTax),
+            }));
+        if (lines.length === 0) {
+            enqueueSnackbar("Add at least one fixed asset.", { variant: "warning" });
+            return;
+        }
+        setSubmitting(true);
+        try {
+            const res = await postFaSale({
+                debtor_no: Number(customer),
+                branch_code: branch ? Number(branch) : 0,
+                reference,
+                tran_date: invoiceDate,
+                lines,
+            });
+            enqueueSnackbar(res?.message ?? "FA sale posted.", { variant: "success" });
+            navigate(-1);
+        } catch (err: unknown) {
+            const e = err as { response?: { data?: { message?: string } } };
+            enqueueSnackbar(e?.response?.data?.message ?? "Failed to post FA sale.", {
+                variant: "error",
+            });
+        } finally {
+            setSubmitting(false);
+        }
     };
 
     const breadcrumbItems = [

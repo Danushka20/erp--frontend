@@ -18,6 +18,8 @@ import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
 import { getStockMoves } from "../../../../api/StockMoves/StockMovesApi";
 import useCurrentUser from "../../../../hooks/useCurrentUser";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
+import useBankBalance from "../../../../hooks/useBankBalance";
+import { postBankingTransfer } from "../../../../api/Banking/BankingTransactionApi";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
@@ -58,8 +60,15 @@ export default function BankAccountTransfers() {
 
   // Form fields
   const [fromAccount, setFromAccount] = useState("");
+  const { data: bankBalanceData } = useBankBalance(fromAccount || null);
+  const bankBalance =
+    fromAccount && bankBalanceData
+      ? Number(bankBalanceData.book_balance).toLocaleString(undefined, {
+          minimumFractionDigits: 2,
+          maximumFractionDigits: 2,
+        })
+      : "";
   const [amount, setAmount] = useState("");
-  const [bankBalance, setBankBalance] = useState("");
   const [bankCharge, setBankCharge] = useState("");
   const [toAccount, setToAccount] = useState("");
   const [incomingAmount, setIncomingAmount] = useState("");
@@ -78,14 +87,12 @@ export default function BankAccountTransfers() {
   const [fromCurrency, setFromCurrency] = useState("");
   const [toCurrency, setToCurrency] = useState("");
 
-  // Update bank balance and currency when from account changes
+  // Update currency when from account changes (balance comes from useBankBalance)
   useEffect(() => {
     if (fromAccount) {
       const selectedAccount = (bankAccounts as any[]).find((acc: any) => String(acc.id) === fromAccount);
-      setBankBalance(selectedAccount?.balance || "0.00");
       setFromCurrency(selectedAccount?.bank_curr_code || "");
     } else {
-      setBankBalance("");
       setFromCurrency("");
     }
   }, [fromAccount, bankAccounts]);
@@ -168,6 +175,10 @@ export default function BankAccountTransfers() {
       setSaveError("Please select both from and to accounts");
       return;
     }
+    if (fromAccount === toAccount) {
+      setSaveError("From and to accounts must be different");
+      return;
+    }
     if (!amount) {
       setSaveError("Please enter the amount");
       return;
@@ -183,37 +194,43 @@ export default function BankAccountTransfers() {
     setSaveSuccess(false);
 
     try {
-      const payload = {
-        fromAccount,
-        amount,
-        bankBalance,
-        bankCharge,
-        toAccount,
-        incomingAmount: (fromCurrency && toCurrency && fromCurrency !== toCurrency) ? incomingAmount : amount,
-        transferDate,
+      const transferAmount = parseFloat(amount);
+      const result = await postBankingTransfer({
+        from_account_id: Number(fromAccount),
+        to_account_id: Number(toAccount),
+        amount: transferAmount,
+        trans_date: transferDate,
         reference,
-        dimension,
-        memo,
-      };
+        bank_charge: parseFloat(bankCharge) || 0,
+        memo: memo || dimension,
+      });
 
-      console.log("Prepared transfer payload:", payload);
-      // Navigate to success page
       navigate("/bankingandgeneralledger/transactions/bank-account-transfers/success", {
         state: {
-          reference,
+          reference: result.reference ?? reference,
           date: transferDate,
           fromAccount,
           toAccount,
-          amount,
+          amount: transferAmount,
           bankCharge,
-          incomingAmount: (fromCurrency && toCurrency && fromCurrency !== toCurrency) ? incomingAmount : amount,
+          trans_no: result.trans_no,
+          trans_type: result.trans_type ?? 4,
+          incomingAmount:
+            fromCurrency && toCurrency && fromCurrency !== toCurrency
+              ? incomingAmount
+              : amount,
           dimension,
           memo,
         },
       });
     } catch (error: any) {
-      console.error("Error preparing transfer payload:", error);
-      setSaveError(error?.message || "Failed to prepare transfer");
+      console.error("Error saving transfer:", error);
+      const msg =
+        error?.response?.data?.message ||
+        error?.response?.data?.error ||
+        (typeof error?.response?.data === "string" ? error.response.data : null) ||
+        error?.message;
+      setSaveError(msg || "Failed to save transfer");
     } finally {
       setIsSaving(false);
     }
@@ -298,6 +315,7 @@ export default function BankAccountTransfers() {
               size="small"
               value={bankBalance}
               InputProps={{ readOnly: true }}
+              helperText={fromAccount ? "Book balance (sum of bank transactions)" : "Select a from account"}
             />
           </Grid>
 

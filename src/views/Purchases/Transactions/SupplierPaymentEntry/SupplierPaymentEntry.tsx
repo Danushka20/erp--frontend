@@ -25,7 +25,7 @@ import PageTitle from "../../../../components/PageTitle";
 
 // APIs
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
 import { getSuppTrans, createSuppTrans, updateSuppTrans } from "../../../../api/SuppTrans/SuppTransApi";
 import { getSuppInvoiceItems } from "../../../../api/SuppInvoiceItems/SuppInvoiceItemsApi";
@@ -34,8 +34,7 @@ import { getPurchOrderDetails } from "../../../../api/PurchOrders/PurchOrderDeta
 import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
 import { getBankTrans, createBankTrans } from "../../../../api/BankTrans/BankTransApi";
 import { getCompanies } from "../../../../api/CompanySetup/CompanySetupApi";
-
-// NOTE: bank balance logic removed — replace with real API call when available
+import useBankBalance from "../../../../hooks/useBankBalance";
 
 export default function SupplierPaymentEntry() {
   const navigate = useNavigate();
@@ -51,9 +50,10 @@ export default function SupplierPaymentEntry() {
   );
   const [bankCharge, setBankCharge] = useState(0);
   const [bankAccount, setBankAccount] = useState(0);
+  const { data: bankBalanceData } = useBankBalance(bankAccount || null);
+  const bankBalance = bankBalanceData?.book_balance ?? 0;
   const [reference, setReference] = useState("");
   const [dimension, setDimension] = useState(0);
-  const [bankBalance, setBankBalance] = useState(0);
 
   const [datePaidError, setDatePaidError] = useState("");
 
@@ -191,7 +191,7 @@ export default function SupplierPaymentEntry() {
       try {
         const [suppliersData, dimensionsData, banksData, suppTransData, purchOrdersData, purchOrderDetailsData] = await Promise.all([
           getSuppliers(),
-          getTags(),
+          getDimensions(),
           getBankAccounts(),
           getSuppTrans(),
           getPurchOrders(),
@@ -225,12 +225,6 @@ export default function SupplierPaymentEntry() {
 
     fetchData();
   }, []);
-
-  // ================== GET BANK BALANCE ==================
-  useEffect(() => {
-    // bank balance not available client-side yet; clear to 0 or implement API
-    setBankBalance(0);
-  }, [bankAccount]);
 
   // map supplier transactions and purchase orders to table rows when supplier or data changes
   useEffect(() => {
@@ -568,7 +562,7 @@ export default function SupplierPaymentEntry() {
         ref: reference || '',
         trans_date: datePaid,
         amount: -Math.abs(Number(payment) + Number(bankChargeVal)),
-        dimension_id: 0,
+        dimension_id: dimension || 0,
         dimension2_id: 0,
         person_type_id: 0,
         person_id: 0,
@@ -715,8 +709,12 @@ export default function SupplierPaymentEntry() {
               <TextField
                 label="Bank Balance"
                 size="small"
-                value={bankBalance}
+                value={Number(bankBalance).toLocaleString(undefined, {
+                  minimumFractionDigits: 2,
+                  maximumFractionDigits: 2,
+                })}
                 InputProps={{ readOnly: true }}
+                helperText="Book balance from bank transactions"
               />
             </Stack>
           </Grid>

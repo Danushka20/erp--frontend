@@ -61,7 +61,7 @@ export default function ReceivePurchaseOrderItemsSuccess() {
             sx={{ width: '500px' }}
             onClick={() => {
               // Navigate to GL postings view - pass reference so GL view can filter
-              navigate("", { state: { reference } });
+              navigate("/purchase/transactions/gl-journal-entries", { state: { reference, date } });
             }}
           >
           View the GL Journal Entries for this Delivery

@@ -28,7 +28,7 @@ import theme from "../../../../theme";
 
 import { useNavigate } from "react-router-dom";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { getTaxGroups } from "../../../../api/Tax/taxServices";
 import { getPaymentTerms } from "../../../../api/PaymentTerm/PaymentTermApi";
 import { getChartMasters } from "../../../../api/GLAccounts/ChartMasterApi";
@@ -86,7 +86,7 @@ export default function ModifyPurchaseInvoice() {
         const load = async () => {
             const [s, d, t, p, c] = await Promise.all([
                 getSuppliers(),
-                getTags(),
+                getDimensions(),
                 getTaxGroups(),
                 getPaymentTerms(),
                 getChartMasters(),
@@ -226,8 +226,27 @@ export default function ModifyPurchaseInvoice() {
     const invoiceTotal = itemsSubtotal + glSubtotal;
 
     // ================= Submit Handlers =================
-    const handleUpdate = () => alert("Invoice Updated");
-    const handleEnterInvoice = () => alert("Invoice Saved");
+    const handleAddAllItems = () => {
+        setItemRows((prev) =>
+            prev.map((r) => {
+                const remaining = Math.max(0, Number(r.qtyReceived) - Number(r.qtyInvoiced));
+                return {
+                    ...r,
+                    included: remaining > 0,
+                    qtyYet: remaining,
+                    total: remaining * Number(r.price || 0),
+                };
+            })
+        );
+    };
+
+    const handleUpdate = () => {
+        navigate("/purchase/transactions/supplier-invoice");
+    };
+
+    const handleEnterInvoice = () => {
+        navigate("/purchase/transactions/supplier-invoice");
+    };
 
     const breadcrumbItems = [
         { title: "Banking & GL", href: "/banking" },
@@ -367,7 +386,7 @@ export default function ModifyPurchaseInvoice() {
             {/* ======================== TABLE 1 ======================== */}
             <Box display="flex" justifyContent="center" position="relative" mb={2}>
                 <Typography variant="h6">Items Received Yet to be Invoiced</Typography>
-                <Button variant="contained" style={{ position: 'absolute', right: 0 }} onClick={() => alert("Add All Item functionality not implemented")}>
+                <Button variant="contained" style={{ position: 'absolute', right: 0 }} onClick={handleAddAllItems}>
                     Add All Item
                 </Button>
             </Box>

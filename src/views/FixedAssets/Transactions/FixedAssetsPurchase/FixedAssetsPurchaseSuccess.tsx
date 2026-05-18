@@ -59,7 +59,7 @@ export default function FixedAssetsPurchaseSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '300px' }}
-            onClick={() => navigate("/")}
+            onClick={() => navigate("/fixedassets/transactions/gl-journal-entries", { state: { reference, date } })}
           >
             View the GL Journal Entries for this Invoice
           </Button>

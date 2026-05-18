@@ -10,6 +10,7 @@ import {
     useTheme,
     useMediaQuery,
 } from "@mui/material";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getItems } from "../../../../api/Item/ItemApi";
 
 interface BillofMaterialListingFormData {
@@ -65,11 +66,10 @@ export default function BillofMaterialListingForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

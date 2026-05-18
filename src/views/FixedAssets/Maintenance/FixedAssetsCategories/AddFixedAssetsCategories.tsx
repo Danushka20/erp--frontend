@@ -22,7 +22,7 @@ import { getChartMasters } from "../../../../api/GLAccounts/ChartMasterApi";
 import { getItemUnits } from "../../../../api/ItemUnit/ItemUnitApi";
 import { getItemTaxTypes } from "../../../../api/ItemTaxType/ItemTaxTypeApi";
 import { createItemCategory } from "../../../../api/ItemCategories/ItemCategoriesApi";
-import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { getDimensions } from "../../../../api/Dimension/DimensionApi";
 import { useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import AddedConfirmationModal from "../../../../components/AddedConfirmationModal";
@@ -93,7 +93,7 @@ export default function AddFixedAssetsCategories() {
           getChartMasters(),
           getItemTaxTypes(),
           getItemUnits(),
-          getTags(),
+          getDimensions(),
         ]);
 
         const filteredTaxTypes = (taxTypesRes || []).filter((type) => !type.inactive);

@@ -1,4 +1,6 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
+import { useDimensions, dimensionLabel } from "../../../../hooks/useDimensions";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import {
   Box,
   Stack,
@@ -34,10 +36,7 @@ export default function DimensionSummaryForm() {
   });
 
   const [errors, setErrors] = useState<Partial<DimensionSummaryFormData>>({});
-  const [dimensions] = useState<any[]>([
-    { id: '1', name: 'Dimension 1' },
-    { id: '2', name: 'Dimension 2' },
-  ]);
+  const { data: dimensions = [] } = useDimensions();
 
   const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const { name, value } = e.target;
@@ -55,10 +54,9 @@ export default function DimensionSummaryForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   return (
@@ -94,8 +92,8 @@ export default function DimensionSummaryForm() {
           >
             <MenuItem value="">Select dimension</MenuItem>
             {dimensions.map((dimension) => (
-              <MenuItem key={dimension.id} value={dimension.id}>
-                {dimension.name}
+              <MenuItem key={dimension.id} value={String(dimension.id)}>
+                {dimensionLabel(dimension)}
               </MenuItem>
             ))}
           </TextField>
@@ -114,8 +112,8 @@ export default function DimensionSummaryForm() {
           >
             <MenuItem value="">Select dimension</MenuItem>
             {dimensions.map((dimension) => (
-              <MenuItem key={dimension.id} value={dimension.id}>
-                {dimension.name}
+              <MenuItem key={dimension.id} value={String(dimension.id)}>
+                {dimensionLabel(dimension)}
               </MenuItem>
             ))}
           </TextField>

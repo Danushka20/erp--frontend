@@ -61,7 +61,7 @@ export default function FixedAssetsDisposalSuccess() {
             sx={{ width: '500px' }}
             onClick={() => {
               // Navigate to GL postings view - pass reference so GL view can filter
-              navigate("/bankingandgeneralledger/inquiriesandreports/gl-postings", { state: { reference } });
+              navigate("/fixedassets/transactions/gl-journal-entries", { state: { reference, date } });
             }}
           >
             View the GL Postings for this Disposal

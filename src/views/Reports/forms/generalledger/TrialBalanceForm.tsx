@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from "react";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import {
   Box,
   Stack,
@@ -69,10 +70,9 @@ export default function TrialBalanceForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   return (

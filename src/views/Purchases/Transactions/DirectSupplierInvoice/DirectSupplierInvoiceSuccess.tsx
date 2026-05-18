@@ -59,7 +59,7 @@ export default function DirectSupplierInvoiceSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
-            // onClick={() => navigate("/")}
+            onClick={() => navigate("/purchase/transactions/gl-journal-entries", { state: { reference, date } })}
           >
             View the GL Journal Entries for this Invoice
           </Button>

@@ -19,14 +19,15 @@ import {
   Theme,
   TableFooter,
   TablePagination,
+  CircularProgress,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EditIcon from "@mui/icons-material/Edit";
-import PrintIcon from "@mui/icons-material/Print";
 import { useNavigate } from "react-router-dom";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import { searchDimensions, DimensionRecord } from "../../../../api/Dimension/DimensionApi";
 
 interface Row {
   id: number;
@@ -39,14 +40,28 @@ interface Row {
   balance: string;
 }
 
+function mapRow(d: DimensionRecord): Row {
+  return {
+    id: d.id,
+    reference: d.reference || "",
+    name: d.name || "",
+    type: String(d.type),
+    date: d.start_date ? String(d.start_date).split("T")[0] : "",
+    dueDate: d.date_required_by ? String(d.date_required_by).split("T")[0] : "",
+    closed: d.closed ? "Yes" : "No",
+    balance: Number(d.balance ?? 0).toFixed(2),
+  };
+}
+
 export default function DimensionInquiry() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
 
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Search form state
   const [reference, setReference] = useState("");
   const [type, setType] = useState("");
   const [fromDate, setFromDate] = useState("");
@@ -54,29 +69,26 @@ export default function DimensionInquiry() {
   const [onlyOverdue, setOnlyOverdue] = useState(false);
   const [onlyOpen, setOnlyOpen] = useState(false);
 
-  // Dummy data
-  const rows: Row[] = [
-    {
-      id: 1,
-      reference: "001/2025",
-      name: "dimension1",
-      type: "1",
-      date: "11/19/2025",
-      dueDate: "12/31/2025",
-      closed: "No",
-      balance: "200.00"
-    },
-    {
-      id: 2,
-      reference: "002/2025",
-      name: "dimension2",
-      type: "2",
-      date: "11/20/2025",
-      dueDate: "01/15/2026",
-      closed: "Yes",
-      balance: "150.00"
-    },
-  ];
+  const handleSearch = async () => {
+    setIsLoading(true);
+    try {
+      const data = await searchDimensions({
+        reference: reference || undefined,
+        type: type || undefined,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+        onlyOverdue: onlyOverdue || undefined,
+        onlyOpen: onlyOpen || undefined,
+      });
+      setRows(data.map(mapRow));
+      setPage(0);
+    } catch (error) {
+      console.error("Dimension inquiry search failed:", error);
+      setRows([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -89,23 +101,32 @@ export default function DimensionInquiry() {
     setPage(0);
   };
 
-  const handleEdit = (row: Row) => {
-    console.log("Edit dimension:", row);
-  };
-
-  const handlePrint = (row: Row) => {
-    console.log("Print dimension:", row);
-  };
-
   return (
     <Stack spacing={2}>
-      <Box sx={{ padding: theme.spacing(2), boxShadow: 2, borderRadius: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+      <Box
+        sx={{
+          padding: theme.spacing(2),
+          boxShadow: 2,
+          borderRadius: 1,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
         <Box>
           <PageTitle title="Search Dimensions" />
-          <Breadcrumb breadcrumbs={[{ title: "Home", href: "/home" }, { title: "Dimension Inquiry" }]} />
+          <Breadcrumb
+            breadcrumbs={[
+              { title: "Home", href: "/home" },
+              { title: "Dimensions", href: "/dimension/inquiriesandreports" },
+              { title: "Dimension Inquiry" },
+            ]}
+          />
         </Box>
-
-        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>Back</Button>
+        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
+          Back
+        </Button>
       </Box>
 
       <Paper sx={{ p: 2, borderRadius: 2 }}>
@@ -119,7 +140,6 @@ export default function DimensionInquiry() {
               onChange={(e) => setReference(e.target.value)}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               select
@@ -130,11 +150,10 @@ export default function DimensionInquiry() {
               onChange={(e) => setType(e.target.value)}
             >
               <MenuItem value="">All</MenuItem>
-              <MenuItem value="1">1</MenuItem>
-              <MenuItem value="2">2</MenuItem>
+              <MenuItem value="1">Dimension 1</MenuItem>
+              <MenuItem value="2">Dimension 2</MenuItem>
             </TextField>
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               fullWidth
@@ -146,7 +165,6 @@ export default function DimensionInquiry() {
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               fullWidth
@@ -158,45 +176,33 @@ export default function DimensionInquiry() {
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <FormControlLabel
-              control={
-                <Checkbox
-                  checked={onlyOverdue}
-                  onChange={(e) => setOnlyOverdue(e.target.checked)}
-                />
-              }
+              control={<Checkbox checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} />}
               label="Only Overdue"
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <FormControlLabel
-              control={
-                <Checkbox
-                  checked={onlyOpen}
-                  onChange={(e) => setOnlyOpen(e.target.checked)}
-                />
-              }
+              control={<Checkbox checked={onlyOpen} onChange={(e) => setOnlyOpen(e.target.checked)} />}
               label="Only Open"
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <Button
               variant="contained"
-              onClick={() => console.log("Dimension Inquiry search", { reference, type, fromDate, toDate, onlyOverdue, onlyOpen })}
-              sx={{ height: '40px', width: '100%' }}
+              onClick={handleSearch}
+              disabled={isLoading}
+              sx={{ height: "40px", width: "100%" }}
             >
-              Search
+              {isLoading ? <CircularProgress size={22} color="inherit" /> : "Search"}
             </Button>
           </Grid>
         </Grid>
       </Paper>
 
       <TableContainer component={Paper} sx={{ p: 1 }}>
-        <Table>
+        <Table size={isMobile ? "small" : "medium"}>
           <TableHead sx={{ backgroundColor: "var(--pallet-lighter-blue)" }}>
             <TableRow>
               <TableCell>#</TableCell>
@@ -206,46 +212,43 @@ export default function DimensionInquiry() {
               <TableCell>Date</TableCell>
               <TableCell>Due Date</TableCell>
               <TableCell>Closed</TableCell>
-              <TableCell>Balance</TableCell>
+              <TableCell align="right">Balance</TableCell>
               <TableCell align="center">Action</TableCell>
             </TableRow>
           </TableHead>
-
           <TableBody>
+            {paginatedRows.length === 0 && !isLoading && (
+              <TableRow>
+                <TableCell colSpan={9} align="center">
+                  No dimensions found. Run a search or add a dimension entry.
+                </TableCell>
+              </TableRow>
+            )}
             {paginatedRows.map((r) => (
               <TableRow key={r.id} hover>
                 <TableCell>{r.id}</TableCell>
                 <TableCell>{r.reference}</TableCell>
                 <TableCell>{r.name}</TableCell>
-                <TableCell>{r.type}</TableCell>
+                <TableCell>{r.type === "2" ? "Dimension 2" : "Dimension 1"}</TableCell>
                 <TableCell>{r.date}</TableCell>
                 <TableCell>{r.dueDate}</TableCell>
                 <TableCell>{r.closed}</TableCell>
-                <TableCell>{r.balance}</TableCell>
+                <TableCell align="right">{r.balance}</TableCell>
                 <TableCell>
-                  <Stack direction="row" spacing={1}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<EditIcon />}
-                      onClick={() => navigate("/dimension/transactions/edit-dimension-entry")}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<PrintIcon />}
-                      onClick={() => handlePrint(r)}
-                    >
-                      Print
-                    </Button>
-                  </Stack>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    onClick={() =>
+                      navigate(`/dimension/transactions/edit-dimension-entry/${r.id}`)
+                    }
+                  >
+                    Edit
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
-
           <TableFooter>
             <TableRow>
               <TablePagination

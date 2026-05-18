@@ -11,6 +11,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
 
 interface Supplier {
@@ -87,10 +88,9 @@ export default function SupplierBalancesForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {

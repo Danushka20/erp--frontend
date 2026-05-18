@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import {
   Box,
   Stack,
@@ -36,8 +37,9 @@ export default function ChartOfAccountsForm() {
     setFormData({ ...formData, [name]: value });
   };
 
+  const runReportPdf = useReportGenerate();
   const handleGenerate = () => {
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   return (

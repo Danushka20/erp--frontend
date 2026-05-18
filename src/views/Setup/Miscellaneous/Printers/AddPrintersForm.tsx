@@ -9,6 +9,9 @@ import {
   useTheme,
   useMediaQuery,
 } from "@mui/material";
+import { useNavigate } from "react-router-dom";
+import { useSnackbar } from "notistack";
+import { createPrinter } from "../../../../api/Printer/PrinterApi";
 
 interface AddPrintersData {
   printerName: string;
@@ -20,6 +23,8 @@ interface AddPrintersData {
 }
 
 export default function AddPrintersForm() {
+  const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
   const [formData, setFormData] = useState<AddPrintersData>({
     printerName: "",
     printerDescription: "",
@@ -59,11 +64,21 @@ export default function AddPrintersForm() {
     return Object.keys(newErrors).length === 0;
   };
 
-  const handleSubmit = () => {
-    if (validate()) {
-      console.log("Printer Added:", formData);
-      alert("Printer added successfully!");
-      // API call can go here
+  const handleSubmit = async () => {
+    if (!validate()) return;
+    try {
+      await createPrinter({
+        name: formData.printerName,
+        description: formData.printerDescription,
+        host: formData.hostOrIp,
+        port: formData.port,
+        queue: formData.printerQueue,
+        timeout: Number(formData.timeout) || 30,
+      });
+      enqueueSnackbar("Printer added.", { variant: "success" });
+      navigate("/setup/miscellaneous/printers" as string);
+    } catch {
+      enqueueSnackbar("Failed to add printer.", { variant: "error" });
     }
   };
 

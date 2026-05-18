@@ -23,11 +23,12 @@ import PageTitle from "../../../../components/PageTitle";
 import SearchBar from "../../../../components/SearchBar";
 import theme from "../../../../theme";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-// Mock API
-const getThemes = async () => [
-    { id: 1, name: "Light Theme", installed: true, available: "1.2" },
-    { id: 2, name: "Dark Theme", installed: false, available: "1.0" },
-];
+import {
+    deleteAppTheme,
+    getAppThemes,
+    updateAppTheme,
+} from "../../../../api/Setup/AppSetupApi";
+import { useSnackbar } from "notistack";
 
 export default function InstallThemes() {
     const [page, setPage] = useState(0);
@@ -36,9 +37,12 @@ export default function InstallThemes() {
     const [searchQuery, setSearchQuery] = useState("");
     const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
     const navigate = useNavigate();
+    const { enqueueSnackbar } = useSnackbar();
+
+    const load = () => getAppThemes().then((data) => setThemes(data));
 
     useEffect(() => {
-        getThemes().then((data) => setThemes(data));
+        load();
     }, []);
 
     const filteredData = useMemo(() => {
@@ -48,7 +52,7 @@ export default function InstallThemes() {
             (t) =>
                 t.name.toLowerCase().includes(lower) ||
                 t.installed.toString().toLowerCase().includes(lower) ||
-                t.available.toLowerCase().includes(lower) ||
+                String(t.version ?? t.available ?? "").toLowerCase().includes(lower) ||
                 t.id.toString().includes(lower)
         );
     }, [themes, searchQuery]);
@@ -66,12 +70,27 @@ export default function InstallThemes() {
         setPage(0);
     };
 
-    const handleDelete = (id: number) => {
-        alert(`Delete theme with id: ${id}`);
+    const handleDelete = async (id: number) => {
+        if (!window.confirm("Delete this theme?")) return;
+        try {
+            await deleteAppTheme(id);
+            enqueueSnackbar("Theme removed.", { variant: "success" });
+            load();
+        } catch {
+            enqueueSnackbar("Failed to delete theme.", { variant: "error" });
+        }
     };
 
-    const handleInstallUpdate = (theme: any) => {
-        alert(`${theme.installed ? "Update" : "Install"} ${theme.name} (v${theme.available})`);
+    const handleInstallUpdate = async (row: { id: number; installed: boolean; name: string }) => {
+        try {
+            await updateAppTheme(row.id, { installed: !row.installed });
+            enqueueSnackbar(row.installed ? "Theme uninstalled." : "Theme installed.", {
+                variant: "success",
+            });
+            load();
+        } catch {
+            enqueueSnackbar("Failed to update theme.", { variant: "error" });
+        }
     };
 
     const breadcrumbItems = [

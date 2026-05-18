@@ -23,11 +23,12 @@ import PageTitle from "../../../../components/PageTitle";
 import SearchBar from "../../../../components/SearchBar";
 import theme from "../../../../theme";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
-// Mock API
-const getExtensions = async () => [
-  { id: 1, name: "React Developer Tools", installed: true, available: "4.30.0" },
-  { id: 2, name: "Redux DevTools", installed: false, available: "3.0.0" },
-];
+import {
+  deleteAppExtension,
+  getAppExtensions,
+  updateAppExtension,
+} from "../../../../api/Setup/AppSetupApi";
+import { useSnackbar } from "notistack";
 
 export default function InstallExtensions() {
   const [page, setPage] = useState(0);
@@ -36,9 +37,12 @@ export default function InstallExtensions() {
   const [searchQuery, setSearchQuery] = useState("");
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
   const navigate = useNavigate();
+  const { enqueueSnackbar } = useSnackbar();
+
+  const load = () => getAppExtensions().then((data) => setExtensions(data));
 
   useEffect(() => {
-    getExtensions().then((data) => setExtensions(data));
+    load();
   }, []);
 
   const filteredData = useMemo(() => {
@@ -48,7 +52,7 @@ export default function InstallExtensions() {
       (ext) =>
         ext.name.toLowerCase().includes(lower) ||
         ext.installed.toString().toLowerCase().includes(lower) ||
-        ext.available.toLowerCase().includes(lower) ||
+        String(ext.version ?? ext.available ?? "").toLowerCase().includes(lower) ||
         ext.id.toString().includes(lower)
     );
   }, [extensions, searchQuery]);
@@ -66,12 +70,27 @@ export default function InstallExtensions() {
     setPage(0);
   };
 
-  const handleDelete = (id: number) => {
-    alert(`Delete extension with id: ${id}`);
+  const handleDelete = async (id: number) => {
+    if (!window.confirm("Delete this extension?")) return;
+    try {
+      await deleteAppExtension(id);
+      enqueueSnackbar("Extension removed.", { variant: "success" });
+      load();
+    } catch {
+      enqueueSnackbar("Failed to delete extension.", { variant: "error" });
+    }
   };
 
-  const handleInstallUpdate = (ext: any) => {
-    alert(`${ext.installed ? "Update" : "Install"} ${ext.name} (v${ext.available})`);
+  const handleInstallUpdate = async (ext: { id: number; installed: boolean; name: string }) => {
+    try {
+      await updateAppExtension(ext.id, { installed: !ext.installed });
+      enqueueSnackbar(ext.installed ? "Extension disabled." : "Extension enabled.", {
+        variant: "success",
+      });
+      load();
+    } catch {
+      enqueueSnackbar("Failed to update extension.", { variant: "error" });
+    }
   };
 
   const breadcrumbItems = [

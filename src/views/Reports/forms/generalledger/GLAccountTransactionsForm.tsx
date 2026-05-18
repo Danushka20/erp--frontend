@@ -15,6 +15,7 @@ import {
   ListSubheader,
 } from "@mui/material";
 import { useQuery } from "@tanstack/react-query";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getTransTypes } from "../../../../api/Reflines/TransTypesApi";
 
 interface GLAccountTransactionFormData {
@@ -121,10 +122,9 @@ export default function GLAccountTransactionsForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {

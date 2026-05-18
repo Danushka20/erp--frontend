@@ -52,8 +52,7 @@ export default function PaymentsSuccess() {
             variant="outlined"
             sx={{ width: '500px' }}
             onClick={() => {
-              // Navigate to GL postings view - pass reference so GL view can filter
-              navigate("/bankingandgeneralledger/transactions/gl-postings", { state: { reference } });
+              navigate("/bankingandgeneralledger/transactions/gl-postings", { state });
             }}
           >
             1. View the GL Postings for this payment
@@ -62,7 +61,7 @@ export default function PaymentsSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
-            onClick={() => navigate("/bankingandgeneralledger/transactions/bankingandgeneralledger-quotation-entry")}
+            onClick={() => navigate("/bankingandgeneralledger/transactions/payments")}
           >
             2. Enter another payment
           </Button>
@@ -70,7 +69,7 @@ export default function PaymentsSuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
-            onClick={() => navigate("/bankingandgeneralledger/transactions/bankingandgeneralledger-order-entry")}
+            onClick={() => navigate("/bankingandgeneralledger/transactions/deposits")}
           >
             3. Enter a deposit
           </Button>

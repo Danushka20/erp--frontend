@@ -15,6 +15,7 @@ import {
   TablePagination,
   useMediaQuery,
   Theme,
+  Alert,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import SearchIcon from "@mui/icons-material/Search";
@@ -22,66 +23,73 @@ import { useNavigate } from "react-router-dom";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import { searchFixedAssets } from "../../../../api/FixedAssetsInquiry/FixedAssetsInquiryApi";
+
+interface FaRow {
+  id: string;
+  class: string;
+  uom: string;
+  description: string;
+  rate: number;
+  method: string;
+  status: string;
+  purchased: string;
+  initial: number;
+  depreciations: number;
+  current: number;
+  liquidation: string;
+}
 
 export default function FixedAssetsInquiry() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
 
   const [showInactive, setShowInactive] = useState(false);
-
-  // static sample data
-  const rows = [
-    {
-      id: 1,
-      class: "Computer",
-      uom: "Unit",
-      description: "Dell Laptop i7",
-      rate: "5 Years",
-      method: "Straight Line",
-      status: "Active",
-      purchased: "2022-01-10",
-      initial: 250000,
-      depreciations: 80000,
-      current: 170000,
-      liquidation: "-",
-    },
-    {
-      id: 2,
-      class: "Furniture",
-      uom: "Unit",
-      description: "Office Chair",
-      rate: "10 Years",
-      method: "Reducing Balance",
-      status: "Inactive",
-      purchased: "2018-11-03",
-      initial: 18000,
-      depreciations: 12000,
-      current: 6000,
-      liquidation: "Sold",
-    },
-  ];
-
-  // pagination
+  const [rows, setRows] = useState<FaRow[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
+  const [searched, setSearched] = useState(false);
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+
+  const handleSearch = async () => {
+    setLoading(true);
+    setError("");
+    try {
+      const data = await searchFixedAssets({ showInactive });
+      setRows(
+        (data || []).map((r: any) => ({
+          id: r.id ?? r.stock_id ?? "",
+          class: r.class ?? "",
+          uom: r.uom ?? "",
+          description: r.description ?? "",
+          rate: Number(r.rate) || 0,
+          method: r.method ?? "",
+          status: r.status ?? "",
+          purchased: r.purchased ?? "",
+          initial: Number(r.initial) || 0,
+          depreciations: Number(r.depreciations) || 0,
+          current: Number(r.current) || 0,
+          liquidation: r.liquidation ?? "-",
+        }))
+      );
+      setPage(0);
+      setSearched(true);
+    } catch (e: any) {
+      setError(e?.response?.data?.message || "Fixed assets inquiry failed");
+      setRows([]);
+    } finally {
+      setLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
     return rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   }, [rows, page, rowsPerPage]);
 
-  const handleChangePage = (_event: unknown, newPage: number) => setPage(newPage);
-
-  const handleChangeRowsPerPage = (
-    event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>
-  ) => {
-    setRowsPerPage(parseInt(event.target.value, 10));
-    setPage(0);
-  };
-
   return (
     <Stack spacing={2}>
-      {/* Header */}
       <Box
         sx={{
           padding: theme.spacing(2),
@@ -102,55 +110,53 @@ export default function FixedAssetsInquiry() {
             ]}
           />
         </Box>
-
         <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
           Back
         </Button>
       </Box>
 
-      {/* Filters */}
       <Paper sx={{ p: 2, borderRadius: 2 }}>
         <Stack direction={isMobile ? "column" : "row"} spacing={2} alignItems="center">
           <FormControlLabel
             control={
-              <Checkbox
-                checked={showInactive}
-                onChange={(e) => setShowInactive(e.target.checked)}
-              />
+              <Checkbox checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
             }
             label="Show Inactive"
           />
-
           <Button
             variant="contained"
             startIcon={<SearchIcon />}
-            onClick={() => console.log("Search Clicked", { showInactive })}
+            onClick={handleSearch}
+            disabled={loading}
           >
-            Search
+            {loading ? "Loading..." : "Search"}
           </Button>
         </Stack>
       </Paper>
 
-      {/* Table */}
+      {error && <Alert severity="error">{error}</Alert>}
+      {searched && !loading && rows.length === 0 && !error && (
+        <Alert severity="info">No fixed assets found. Register assets under Fixed Assets maintenance (item type Fixed Asset).</Alert>
+      )}
+
       <TableContainer component={Paper} sx={{ p: 1 }}>
-        <Table>
+        <Table size="small">
           <TableHead sx={{ backgroundColor: "var(--pallet-lighter-blue)" }}>
             <TableRow>
-              <TableCell>#</TableCell>
+              <TableCell>ID</TableCell>
               <TableCell>Class</TableCell>
               <TableCell>UOM</TableCell>
               <TableCell>Description</TableCell>
-              <TableCell>Rate / Life Cycle</TableCell>
+              <TableCell>Rate</TableCell>
               <TableCell>Method</TableCell>
               <TableCell>Status</TableCell>
               <TableCell>Purchased</TableCell>
-              <TableCell>Initial</TableCell>
-              <TableCell>Depreciations</TableCell>
-              <TableCell>Current</TableCell>
-              <TableCell>Liquidation / Sale</TableCell>
+              <TableCell align="right">Initial</TableCell>
+              <TableCell align="right">Depreciation</TableCell>
+              <TableCell align="right">Book value</TableCell>
+              <TableCell>Liquidation</TableCell>
             </TableRow>
           </TableHead>
-
           <TableBody>
             {paginatedRows.map((r) => (
               <TableRow key={r.id} hover>
@@ -162,24 +168,23 @@ export default function FixedAssetsInquiry() {
                 <TableCell>{r.method}</TableCell>
                 <TableCell>{r.status}</TableCell>
                 <TableCell>{r.purchased}</TableCell>
-                <TableCell>{r.initial.toFixed(2)}</TableCell>
-                <TableCell>{r.depreciations.toFixed(2)}</TableCell>
-                <TableCell>{r.current.toFixed(2)}</TableCell>
+                <TableCell align="right">{r.initial.toFixed(2)}</TableCell>
+                <TableCell align="right">{r.depreciations.toFixed(2)}</TableCell>
+                <TableCell align="right">{r.current.toFixed(2)}</TableCell>
                 <TableCell>{r.liquidation}</TableCell>
               </TableRow>
             ))}
           </TableBody>
-
-          {/* Pagination */}
           <TablePagination
             rowsPerPageOptions={[5, 10, 25, { label: "All", value: -1 }]}
             count={rows.length}
             rowsPerPage={rowsPerPage}
             page={page}
-            onPageChange={handleChangePage}
-            onRowsPerPageChange={handleChangeRowsPerPage}
-            showFirstButton
-            showLastButton
+            onPageChange={(_, p) => setPage(p)}
+            onRowsPerPageChange={(e) => {
+              setRowsPerPage(parseInt(e.target.value, 10));
+              setPage(0);
+            }}
           />
         </Table>
       </TableContainer>

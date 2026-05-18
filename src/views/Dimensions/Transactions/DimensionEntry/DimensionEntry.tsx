@@ -11,6 +11,7 @@ import {
   Paper,
   useTheme,
   useMediaQuery,
+  Alert,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
@@ -19,6 +20,7 @@ import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import { getTags } from "../../../../api/DimensionTag/DimensionTagApi";
+import { createDimension, getDimensions } from "../../../../api/Dimension/DimensionApi";
 
 interface DimensionFormData {
   dimensionReference: string;
@@ -38,12 +40,14 @@ function DimensionEntry() {
   const [formData, setFormData] = useState<DimensionFormData>({
     dimensionReference: "",
     name: "",
-    type: "",
-    startDate: "",
+    type: "1",
+    startDate: new Date().toISOString().split("T")[0],
     dateRequiredBy: "",
     tags: "",
     memo: "",
   });
+  const [saveError, setSaveError] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
 
   const { data: tags = [] } = useQuery({ queryKey: ["dimensionTags"], queryFn: getTags });
 
@@ -52,21 +56,50 @@ function DimensionEntry() {
     setFormData({ ...formData, [name]: value });
   };
 
-  const handleSelectChange = (e: any) => {
+  const handleSelectChange = (e: { target: { name: string; value: string } }) => {
     const { name, value } = e.target;
     setFormData({ ...formData, [name]: value });
   };
 
-  const handleSubmit = () => {
-    console.log("Dimension Entry form data:", formData);
-    // TODO: Submit form data
-    navigate("/dimension/transactions/dimension-entry/success", { state: { reference: formData.dimensionReference } });
-  };
+  const handleSubmit = async () => {
+    if (!formData.dimensionReference.trim() || !formData.name.trim()) {
+      setSaveError("Reference and name are required.");
+      return;
+    }
 
-  const breadcrumbItems = [
-    { title: "Home", href: "/home" },
-    { title: "Dimension Entry" },
-  ];
+    setIsSaving(true);
+    setSaveError("");
+    try {
+      const existing = await getDimensions();
+      const duplicate = existing.some(
+        (d) => String(d.reference).toLowerCase() === formData.dimensionReference.trim().toLowerCase()
+      );
+      if (duplicate) {
+        setSaveError("A dimension with this reference already exists.");
+        return;
+      }
+
+      await createDimension({
+        reference: formData.dimensionReference.trim(),
+        name: formData.name.trim(),
+        type: Number(formData.type) || 1,
+        start_date: formData.startDate || undefined,
+        date_required_by: formData.dateRequiredBy || undefined,
+        tag_id: formData.tags ? Number(formData.tags) : null,
+        memo: formData.memo || undefined,
+        closed: false,
+      });
+
+      navigate("/dimension/transactions/dimension-entry/success", {
+        state: { reference: formData.dimensionReference },
+      });
+    } catch (error: unknown) {
+      const err = error as { message?: string };
+      setSaveError(err?.message || "Failed to save dimension.");
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <Stack>
@@ -76,7 +109,6 @@ function DimensionEntry() {
           boxShadow: 2,
           marginY: 2,
           borderRadius: 1,
-          overflowX: "hidden",
           display: "flex",
           alignItems: "center",
           justifyContent: "space-between",
@@ -84,48 +116,52 @@ function DimensionEntry() {
       >
         <Box>
           <PageTitle title="Dimension Entry" />
-          <Breadcrumb breadcrumbs={breadcrumbItems} />
+          <Breadcrumb
+            breadcrumbs={[
+              { title: "Home", href: "/home" },
+              { title: "Dimensions", href: "/dimension/transactions" },
+              { title: "Dimension Entry" },
+            ]}
+          />
         </Box>
-
-        <Button
-          variant="outlined"
-          startIcon={<ArrowBackIcon />}
-          onClick={() => navigate(-1)}
-        >
+        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
           Back
         </Button>
       </Box>
 
-      {/* Form */}
       <Stack alignItems="center" sx={{ mt: 4, px: isMobile ? 2 : 0 }}>
         <Paper sx={{ p: theme.spacing(3), maxWidth: "600px", width: "100%", boxShadow: 2, borderRadius: 2 }}>
+          {saveError && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {saveError}
+            </Alert>
+          )}
           <Stack spacing={2}>
             <TextField
               label="Dimension Reference"
               name="dimensionReference"
               size="small"
               fullWidth
+              required
               value={formData.dimensionReference}
               onChange={handleInputChange}
             />
-
             <TextField
               label="Name"
               name="name"
               size="small"
               fullWidth
+              required
               value={formData.name}
               onChange={handleInputChange}
             />
-
             <FormControl size="small" fullWidth>
               <InputLabel>Type</InputLabel>
               <Select name="type" value={formData.type} onChange={handleSelectChange} label="Type">
-                <MenuItem value="1">1</MenuItem>
-                <MenuItem value="2">2</MenuItem>
+                <MenuItem value="1">Dimension 1</MenuItem>
+                <MenuItem value="2">Dimension 2</MenuItem>
               </Select>
             </FormControl>
-
             <TextField
               label="Start Date"
               name="startDate"
@@ -136,7 +172,6 @@ function DimensionEntry() {
               onChange={handleInputChange}
               InputLabelProps={{ shrink: true }}
             />
-
             <TextField
               label="Date required by"
               name="dateRequiredBy"
@@ -147,16 +182,19 @@ function DimensionEntry() {
               onChange={handleInputChange}
               InputLabelProps={{ shrink: true }}
             />
-
             <FormControl size="small" fullWidth>
-              <InputLabel>Tags</InputLabel>
-              <Select name="tags" value={formData.tags} onChange={handleSelectChange} label="Tags">
-                {tags.map((tag: any) => (
-                  <MenuItem key={tag.id} value={tag.id}>{tag.tagName}</MenuItem>
+              <InputLabel>Tag</InputLabel>
+              <Select name="tags" value={formData.tags} onChange={handleSelectChange} label="Tag">
+                <MenuItem value="">
+                  <em>None</em>
+                </MenuItem>
+                {tags.map((tag: { id: number; tagName: string }) => (
+                  <MenuItem key={tag.id} value={String(tag.id)}>
+                    {tag.tagName}
+                  </MenuItem>
                 ))}
               </Select>
             </FormControl>
-
             <TextField
               label="Memo"
               name="memo"
@@ -168,14 +206,14 @@ function DimensionEntry() {
               onChange={handleInputChange}
             />
           </Stack>
-
           <Box sx={{ display: "flex", justifyContent: "flex-end", mt: 3 }}>
             <Button
               variant="contained"
+              disabled={isSaving}
               sx={{ backgroundColor: "var(--pallet-blue)" }}
               onClick={handleSubmit}
             >
-              Add New
+              {isSaving ? "Saving…" : "Add New"}
             </Button>
           </Box>
         </Paper>

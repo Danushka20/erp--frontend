@@ -1,6 +1,6 @@
-import axios from "axios";
 import { z } from "zod";
 import { StorageFileSchema } from "../../utils/StorageFiles.util";
+import { getCompanies, updateCompany } from "../CompanySetup/CompanySetupApi";
 
 export const ColorPalletSchema = z.object({
   palletId: z.number(),
@@ -24,61 +24,67 @@ export const OrganizationSchema = z.object({
 });
 export type Organization = z.infer<typeof OrganizationSchema>;
 
-export async function getOrganization() {
-  const res = await axios.get(`/api/organizations`);
-  return res.data;
+const DEFAULT_ORG: Organization = {
+  id: 1,
+  organizationName: "Grow Ledger",
+  organizationFactoryName: "Grow Ledger",
+  logoUrl: [],
+  insightDescription: "",
+  colorPallet: [],
+  created_at: new Date(),
+};
+
+function mapCompanyToOrganization(company: Record<string, unknown>): Organization {
+  const logo = company.company_logo_url as string | undefined;
+  return {
+    id: Number(company.id ?? 1),
+    organizationName: String(company.name ?? DEFAULT_ORG.organizationName),
+    organizationFactoryName: String(company.name ?? DEFAULT_ORG.organizationFactoryName),
+    logoUrl: logo
+      ? [
+          {
+            imageUrl: logo,
+            fileName: "company-logo.png",
+            gsutil_uri: logo,
+          },
+        ]
+      : [],
+    insightDescription: String(company.website ?? ""),
+    colorPallet: [],
+    created_at: company.created_at ? new Date(String(company.created_at)) : new Date(),
+  };
+}
+
+/** Uses company-setup (this ERP has no /api/organizations route). */
+export async function getOrganization(): Promise<Organization> {
+  try {
+    const list = await getCompanies();
+    if (!Array.isArray(list) || !list.length) {
+      return DEFAULT_ORG;
+    }
+    return mapCompanyToOrganization(list[0] as Record<string, unknown>);
+  } catch {
+    return DEFAULT_ORG;
+  }
 }
 
 export const updateOrganization = async (organization: Organization) => {
   if (!organization.id) {
-    throw new Error("Org must have an ID for an update.");
+    throw new Error("Company record must have an ID for an update.");
   }
 
   const formData = new FormData();
+  formData.append("name", organization.organizationName);
+  if (organization.insightDescription) {
+    formData.append("website", organization.insightDescription);
+  }
 
-  // Explicitly handle logoUrl
   if (Array.isArray(organization.logoUrl)) {
     const logo = organization.logoUrl[0];
     if (logo instanceof File) {
-      formData.append("logoUrl", logo);
+      formData.append("new_company_logo", logo);
     }
   }
 
-  // Explicitly handle insightImage
-  if (Array.isArray(organization.insightImage)) {
-    const insight = organization.insightImage[0];
-    if (insight instanceof File) {
-      formData.append("insightImage", insight);
-    }
-  }
-
-  // Handle all other fields
-  Object.keys(organization).forEach((key) => {
-    const value = organization[key as keyof Organization];
-
-    if (key === "logoUrl" || key === "insightImage") return;
-
-    if (Array.isArray(value)) {
-      value.forEach((item, index) => {
-        formData.append(`${key}[${index}]`, JSON.stringify(item));
-      });
-    } else if (value instanceof Date) {
-      formData.append(key, value.toISOString());
-    } else if (value !== null && value !== undefined) {
-      formData.append(key, value.toString());
-    }
-  });
-  console.log("datass", formData);
-  try {
-    const response = await axios.post(
-      `/api/organizations/${organization.id}/update`,
-      formData,
-      { headers: { "Content-Type": "multipart/form-data" } }
-    );
-
-    return response.data;
-  } catch (error) {
-    console.error("Error updating Org:", error);
-    throw error;
-  }
+  return updateCompany(organization.id, formData);
 };

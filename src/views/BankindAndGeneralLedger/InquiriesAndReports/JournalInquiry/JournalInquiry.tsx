@@ -32,6 +32,7 @@ import { getUsers } from "../../../../api/UserManagement/userManagement";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
 
 interface Row {
   id: number;
@@ -51,6 +52,8 @@ export default function JournalInquiry() {
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   // API calls
   const { data: transTypes = [] } = useQuery({ queryKey: ["transTypes"], queryFn: getTransTypes });
@@ -78,43 +81,49 @@ export default function JournalInquiry() {
   const [selectedUser, setSelectedUser] = useState("");
   const [showClosed, setShowClosed] = useState(false);
 
-  // dummy rows
-  const today = new Date().toISOString().split("T")[0];
-  const rows: Row[] = [
-    {
-      id: 1,
-      date: today,
-      type: "Payment",
-      transNumber: "PAY-001",
-      counterparty: "Acme Corporation",
-      reference: "REF-001",
-      amount: "1500.00",
-      memo: "Invoice payment",
-      user: "John Doe"
-    },
-    {
-      id: 2,
-      date: today,
-      type: "Deposit",
-      transNumber: "DEP-001",
-      counterparty: "Beta Ltd",
-      reference: "REF-002",
-      amount: "2500.00",
-      memo: "Customer deposit",
-      user: "Jane Smith"
-    },
-    {
-      id: 3,
-      date: today,
-      type: "Transfer",
-      transNumber: "TRF-001",
-      counterparty: "Internal Transfer",
-      reference: "REF-003",
-      amount: "500.00",
-      memo: "Bank transfer",
-      user: "Mike Johnson"
-    },
-  ];
+  const handleSearch = async () => {
+    setIsLoading(true);
+    try {
+      const response = await api.post("/api/journals/search", {
+        reference,
+        type: selectedType || null,
+        fromDate,
+        toDate,
+        memo,
+        userId: selectedUser || null,
+        isPosted: showClosed ? null : false, // unchecked: unposted only; checked: all
+      });
+
+      // Map backend response to Row format
+      const transformedRows: Row[] = response.data.map((item: any) => {
+        const transType = (transTypes as any[]).find((t: any) =>
+          String(t.trans_type ?? t.id) === String(item.trans_type)
+        );
+        const user = (usersData as any[]).find((u: any) => u.id === item.user_id);
+
+        return {
+          id: `${item.trans_no}-${item.trans_type}`,
+          date: item.tran_date || "",
+          type: transType?.description || item.trans_type || "",
+          transNumber: item.trans_no,
+          counterparty: item.supp_reference || item.reference || "",
+          reference: item.reference || item.supp_reference || "",
+          amount: item.amount ? parseFloat(item.amount).toFixed(2) : "0.00",
+          memo: item.memo || "",
+          user: user?.fullName || item.user_id || "",
+        };
+      });
+
+      setRows(transformedRows);
+      setPage(0);
+    } catch (error: any) {
+      console.error("Search failed:", error);
+      setRows([]);
+      alert(error?.response?.data?.message || "Journal inquiry search failed.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -239,10 +248,11 @@ export default function JournalInquiry() {
             <Button
               variant="contained"
               startIcon={<SearchIcon />}
-              onClick={() => console.log("Journal Inquiry search", { reference, selectedType, fromDate, toDate, memo, selectedUser, showClosed })}
+              onClick={handleSearch}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Search
+              {isLoading ? "Searching..." : "Search"}
             </Button>
           </Grid>
         </Grid>
@@ -282,11 +292,7 @@ export default function JournalInquiry() {
                   </Button>
                 </TableCell>
                 <TableCell align="center">
-                  <Button variant="outlined" size="small" onClick={() => navigate(
-                    //"/bankingandgeneralledger/inquiriesandreports/journal-inquiry/modify-sales-invoice"
-                     "/bankingandgeneralledger/inquiriesandreports/journal-inquiry/Customer-payment-entry"
-                    // "/bankingandgeneralledger/inquiriesandreports/journal-inquiry/modify-purchase-invoice"
-                    )}>
+                  <Button variant="outlined" size="small" onClick={() => navigate("/bankingandgeneralledger/inquiriesandreports/journal-inquiry/Customer-payment-entry")}>
                     Edit
                   </Button>
                 </TableCell>

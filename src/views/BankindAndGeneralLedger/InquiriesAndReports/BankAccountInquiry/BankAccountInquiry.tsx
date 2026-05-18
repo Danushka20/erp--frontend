@@ -17,6 +17,7 @@ import {
   Theme,
   TableFooter,
   TablePagination,
+  Typography,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate } from "react-router-dom";
@@ -25,6 +26,7 @@ import { getBankAccounts } from "../../../../api/BankAccount/BankAccountApi";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
 
 interface Row {
   id: number;
@@ -39,64 +41,88 @@ interface Row {
   memo: string;
 }
 
+interface InquirySummary {
+  opening_balance: number;
+  ending_balance: number;
+  period_debit: number;
+  period_credit: number;
+  book_balance: number;
+}
+
 export default function BankAccountInquiry() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [summary, setSummary] = useState<InquirySummary | null>(null);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Fetch bank accounts for Account dropdown
   const { data: bankAccounts = [] } = useQuery({
     queryKey: ["bankAccounts"],
     queryFn: getBankAccounts,
   });
 
-  // Search form state
   const [selectedAccount, setSelectedAccount] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  // dummy rows
-  const today = new Date().toISOString().split("T")[0];
-  const rows: Row[] = [
-    {
-      id: 1,
-      type: "Payment",
-      number: "PAY-001",
-      reference: "REF-001",
-      date: today,
-      debit: "1500.00",
-      credit: "",
-      balance: "8500.00",
-      personItem: "Acme Corporation",
-      memo: "Invoice payment"
-    },
-    {
-      id: 2,
-      type: "Deposit",
-      number: "DEP-001",
-      reference: "REF-002",
-      date: today,
-      debit: "",
-      credit: "2500.00",
-      balance: "11000.00",
-      personItem: "Beta Ltd",
-      memo: "Customer deposit"
-    },
-    {
-      id: 3,
-      type: "Transfer",
-      number: "TRF-001",
-      reference: "REF-003",
-      date: today,
-      debit: "500.00",
-      credit: "",
-      balance: "10500.00",
-      personItem: "Internal Transfer",
-      memo: "Bank transfer"
-    },
-  ];
+  const formatMoney = (n: number) =>
+    Number(n).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+
+  const handleShow = async () => {
+    if (!selectedAccount) {
+      alert("Please select an account");
+      return;
+    }
+
+    setIsLoading(true);
+    try {
+      const response = await api.post("/api/bank-account-inquiry/search", {
+        selectedAccount,
+        fromDate,
+        toDate,
+      });
+
+      const payload = response.data;
+      const list = Array.isArray(payload) ? payload : payload.rows ?? [];
+
+      setSummary(
+        Array.isArray(payload)
+          ? null
+          : {
+              opening_balance: payload.opening_balance ?? 0,
+              ending_balance: payload.ending_balance ?? 0,
+              period_debit: payload.period_debit ?? 0,
+              period_credit: payload.period_credit ?? 0,
+              book_balance: payload.book_balance ?? 0,
+            }
+      );
+
+      const transformedRows: Row[] = list.map((item: any, index: number) => ({
+        id: item.id ?? index,
+        type: item.type || "",
+        number: item.number || "",
+        reference: item.reference || "",
+        date: item.date || "",
+        debit: item.debit?.toString() || "0",
+        credit: item.credit?.toString() || "0",
+        balance: item.balance?.toString() || "0",
+        personItem: item.personItem || "",
+        memo: item.memo || "",
+      }));
+
+      setRows(transformedRows);
+      setPage(0);
+    } catch (error: any) {
+      console.error("Bank account inquiry search failed:", error);
+      setRows([]);
+      alert(error?.response?.data?.message || "Bank account inquiry search failed.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -108,6 +134,11 @@ export default function BankAccountInquiry() {
     setRowsPerPage(parseInt(event.target.value, 10));
     setPage(0);
   };
+
+  const openingBalance = summary?.opening_balance ?? 0;
+  const endingBalance = summary?.ending_balance ?? 0;
+  const periodDebit = summary?.period_debit ?? rows.reduce((s, r) => s + (parseFloat(r.debit) || 0), 0);
+  const periodCredit = summary?.period_credit ?? rows.reduce((s, r) => s + (parseFloat(r.credit) || 0), 0);
 
   return (
     <Stack spacing={2}>
@@ -167,13 +198,20 @@ export default function BankAccountInquiry() {
           <Grid item xs={12} sm={3}>
             <Button
               variant="contained"
-              onClick={() => console.log("Bank Account Inquiry search", { selectedAccount, fromDate, toDate })}
+              onClick={handleShow}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Show
+              {isLoading ? "Loading..." : "Show"}
             </Button>
           </Grid>
         </Grid>
+
+        {summary && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 2 }}>
+            Current book balance (all dates): <strong>{formatMoney(summary.book_balance)}</strong>
+          </Typography>
+        )}
       </Paper>
 
       <TableContainer component={Paper} sx={{ p: 1 }}>
@@ -184,9 +222,9 @@ export default function BankAccountInquiry() {
               <TableCell>#</TableCell>
               <TableCell>Reference</TableCell>
               <TableCell>Date</TableCell>
-              <TableCell>Debit</TableCell>
-              <TableCell>Credit</TableCell>
-              <TableCell>Balance</TableCell>
+              <TableCell align="right">Debit</TableCell>
+              <TableCell align="right">Credit</TableCell>
+              <TableCell align="right">Balance</TableCell>
               <TableCell>Person/Item</TableCell>
               <TableCell>Memo</TableCell>
               <TableCell align="center">GL</TableCell>
@@ -195,20 +233,16 @@ export default function BankAccountInquiry() {
           </TableHead>
 
           <TableBody>
-            {/* Opening Balance Row */}
             <TableRow sx={{ backgroundColor: "#f5f5f5" }}>
               <TableCell colSpan={4} sx={{ fontWeight: "bold", borderRight: "1px solid #e0e0e0" }}>
-                Opening Balance - {fromDate || "From Date"}
+                Opening Balance — {fromDate || "start"}
               </TableCell>
-              <TableCell sx={{ fontWeight: "bold", textAlign: "right" }}>
-                0.00
+              <TableCell />
+              <TableCell />
+              <TableCell align="right" sx={{ fontWeight: "bold" }}>
+                {formatMoney(openingBalance)}
               </TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
+              <TableCell colSpan={4} />
             </TableRow>
 
             {paginatedRows.map((r) => (
@@ -217,9 +251,9 @@ export default function BankAccountInquiry() {
                 <TableCell>{r.number}</TableCell>
                 <TableCell>{r.reference}</TableCell>
                 <TableCell>{r.date}</TableCell>
-                <TableCell>{r.debit}</TableCell>
-                <TableCell>{r.credit}</TableCell>
-                <TableCell>{r.balance}</TableCell>
+                <TableCell align="right">{formatMoney(parseFloat(r.debit))}</TableCell>
+                <TableCell align="right">{formatMoney(parseFloat(r.credit))}</TableCell>
+                <TableCell align="right">{formatMoney(parseFloat(r.balance))}</TableCell>
                 <TableCell>{r.personItem}</TableCell>
                 <TableCell>{r.memo}</TableCell>
                 <TableCell align="center">
@@ -235,24 +269,20 @@ export default function BankAccountInquiry() {
               </TableRow>
             ))}
 
-            {/* Ending Balance Row */}
             <TableRow sx={{ backgroundColor: "#f5f5f5", borderTop: "2px solid #e0e0e0" }}>
               <TableCell colSpan={4} sx={{ fontWeight: "bold", borderRight: "1px solid #e0e0e0" }}>
-                Ending Balance - {toDate || "To Date"}
+                Ending Balance — {toDate || "end"}
               </TableCell>
-              <TableCell sx={{ fontWeight: "bold", textAlign: "right" }}>
-                {rows.reduce((sum, r) => sum + (parseFloat(r.debit) || 0), 0).toFixed(2)}
+              <TableCell align="right" sx={{ fontWeight: "bold" }}>
+                {formatMoney(periodDebit)}
               </TableCell>
-              <TableCell sx={{ fontWeight: "bold", textAlign: "right" }}>
-                {rows.reduce((sum, r) => sum + (parseFloat(r.credit) || 0), 0).toFixed(2)}
+              <TableCell align="right" sx={{ fontWeight: "bold" }}>
+                {formatMoney(periodCredit)}
               </TableCell>
-              <TableCell sx={{ fontWeight: "bold", textAlign: "right" }}>
-                {(rows.reduce((sum, r) => sum + (parseFloat(r.debit) || 0), 0) - rows.reduce((sum, r) => sum + (parseFloat(r.credit) || 0), 0)).toFixed(2)}
+              <TableCell align="right" sx={{ fontWeight: "bold" }}>
+                {formatMoney(endingBalance)}
               </TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
-              <TableCell></TableCell>
+              <TableCell colSpan={4} />
             </TableRow>
           </TableBody>
 

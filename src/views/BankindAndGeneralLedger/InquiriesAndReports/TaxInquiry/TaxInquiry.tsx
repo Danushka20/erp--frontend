@@ -22,6 +22,7 @@ import { useNavigate } from "react-router-dom";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import api from "../../../../api/apiClient";
 
 interface Row {
   id: number;
@@ -37,35 +38,39 @@ export default function TaxInquiry() {
 
   const [page, setPage] = useState(0);
   const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
   // Search form state
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
 
-  // dummy rows
-  const rows: Row[] = [
-    {
-      id: 1,
-      type: "VAT",
-      description: "Sales Tax",
-      amount: "1500.00",
-      outputsInputs: "300.00"
-    },
-    {
-      id: 2,
-      type: "GST",
-      description: "Purchase Tax",
-      amount: "-800.00",
-      outputsInputs: "-550.00"
-    },
-    {
-      id: 3,
-      type: "VAT",
-      description: "Service Tax",
-      amount: "300.00",
-      outputsInputs: "900.00"
-    },
-  ];
+  const handleShow = async () => {
+    setIsLoading(true);
+    try {
+      const response = await api.post("/api/tax-inquiry/search", {
+        fromDate,
+        toDate,
+      });
+
+      const transformedRows: Row[] = response.data.map((item: any, index: number) => ({
+        id: index,
+        type: item.type || "",
+        description: item.description || "",
+        amount: item.amount?.toString() || "0",
+        outputsInputs: item.outputsInputs?.toString() || "0",
+      }));
+
+      setRows(transformedRows);
+      setPage(0);
+    } catch (error: any) {
+      console.error("Tax inquiry search failed:", error);
+      setRows([]);
+      alert(error?.response?.data?.message || "Tax inquiry search failed.");
+    } finally {
+      setIsLoading(false);
+    }
+  };
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
@@ -118,10 +123,11 @@ export default function TaxInquiry() {
           <Grid item xs={12} sm={4}>
             <Button
               variant="contained"
-              onClick={() => console.log("Tax Inquiry search", { fromDate, toDate })}
+              onClick={handleShow}
+              disabled={isLoading}
               sx={{ height: '40px', width: '100%' }}
             >
-              Show
+              {isLoading ? "Loading..." : "Show"}
             </Button>
           </Grid>
         </Grid>
@@ -155,7 +161,7 @@ export default function TaxInquiry() {
                 Total payable or refund:
               </TableCell>
               <TableCell sx={{ fontWeight: "bold" }}>
-                {rows.reduce((sum, r) => sum + (parseFloat(r.amount) || 0), 0).toFixed(2)}
+                {rows.reduce((sum, r) => sum + (parseFloat(r.outputsInputs) || 0), 0).toFixed(2)}
               </TableCell>
               <TableCell></TableCell>
             </TableRow>

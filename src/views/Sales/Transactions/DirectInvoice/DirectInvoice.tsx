@@ -24,7 +24,7 @@ import DeleteIcon from "@mui/icons-material/Delete";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { createSalesOrder, getSalesOrders } from "../../../../api/SalesOrders/SalesOrdersApi";
+import { createSalesOrder, getSalesOrders, getNextOrderNo } from "../../../../api/SalesOrders/SalesOrdersApi";
 import { createSalesOrderDetail, getSalesOrderDetailsByOrderNo } from "../../../../api/SalesOrders/SalesOrderDetailsApi";
 import { createDebtorTran, getDebtorTrans } from "../../../../api/DebtorTrans/DebtorTransApi";
 import { createBankTrans, getBankTrans } from "../../../../api/BankTrans/BankTransApi";
@@ -45,14 +45,38 @@ import { getFiscalYears } from "../../../../api/FiscalYear/FiscalYearApi";
 import { getCompanies } from "../../../../api/CompanySetup/CompanySetupApi";
 import auditTrailApi from "../../../../api/AuditTrail/AuditTrailApi";
 import useCurrentUser from "../../../../hooks/useCurrentUser";
+import { getSalesPosList } from "../../../../api/SalePos/SalePosApi";
 import { getTaxGroupItemsByGroupId } from "../../../../api/Tax/TaxGroupItemApi";
 import { getTaxTypes } from "../../../../api/Tax/taxServices";
 import { createTransTaxDetail } from "../../../../api/TransTaxDetail/TransTaxDetailApi";
 import { getStockMoves, createStockMove } from "../../../../api/StockMoves/StockMovesApi";
+import { createJournal } from "../../../../api/Journals/JournalApi";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
 import AddedConfirmationModal from "../../../../components/AddedConfirmationModal";
+
+/** API may return a FK scalar or an eager-loaded relation object (e.g. sales_type). */
+function toRelationId(value: unknown, ...keys: string[]): string {
+    if (value == null || value === "") return "";
+    if (typeof value === "number" || typeof value === "string") {
+        const s = String(value);
+        return s === "[object Object]" ? "" : s;
+    }
+    if (typeof value === "object") {
+        const obj = value as Record<string, unknown>;
+        for (const key of keys) {
+            const v = obj[key];
+            if (v != null && typeof v !== "object") return String(v);
+        }
+    }
+    return "";
+}
+
+function sanitizeEmail(value: string | null | undefined): string | null {
+    if (!value || typeof value !== "string") return null;
+    return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value.trim()) ? value.trim() : null;
+}
 
 export default function DirectInvoice() {
     const navigate = useNavigate();
@@ -87,6 +111,30 @@ export default function DirectInvoice() {
     const [customerReference, setCustomerReference] = useState("");
     const [shippingCompany, setShippingCompany] = useState("");
 
+    // Normalize select values when API returned relation objects (e.g. sales_type: { id: 1 })
+    useEffect(() => {
+        if (String(priceList) === "[object Object]") setPriceList("");
+        else {
+            const fixedPrice = toRelationId(priceList, "id");
+            if (priceList && fixedPrice && fixedPrice !== String(priceList)) setPriceList(fixedPrice);
+        }
+        if (String(payment) === "[object Object]") setPayment("");
+        else {
+            const fixedPayment = toRelationId(payment, "terms_indicator", "id");
+            if (payment && fixedPayment && fixedPayment !== String(payment)) setPayment(fixedPayment);
+        }
+        if (String(shippingCompany) === "[object Object]") setShippingCompany("");
+        else {
+            const fixedShip = toRelationId(shippingCompany, "shipper_id", "id");
+            if (shippingCompany && fixedShip && fixedShip !== String(shippingCompany)) setShippingCompany(fixedShip);
+        }
+        if (String(deliverFrom) === "[object Object]") setDeliverFrom("");
+        else {
+            const fixedLoc = toRelationId(deliverFrom, "loc_code", "code");
+            if (deliverFrom && fixedLoc && fixedLoc !== String(deliverFrom)) setDeliverFrom(fixedLoc);
+        }
+    }, [priceList, payment, shippingCompany, deliverFrom]);
+
     // ===== Fetch master data =====
     const { data: customers = [] } = useQuery({ queryKey: ["customers"], queryFn: getCustomers });
     const { data: branches = [] } = useQuery({ queryKey: ["branches"], queryFn: () => getBranches() });
@@ -105,6 +153,12 @@ export default function DirectInvoice() {
     const { data: salesOrders = [] } = useQuery({ queryKey: ["salesOrders"], queryFn: getSalesOrders });
     const { data: debtorTrans = [] } = useQuery({ queryKey: ["debtorTrans"], queryFn: getDebtorTrans });
     const { data: taxTypes = [] } = useQuery({ queryKey: ["taxTypes"], queryFn: getTaxTypes });
+    const { data: posList = [] } = useQuery({ queryKey: ["salesPos"], queryFn: getSalesPosList });
+
+    // Filter bank accounts to only show "Cash Account" (assuming ID 4 based on AccountTypeSeeder)
+    const cashBankAccounts = useMemo(() => {
+        return bankAccounts.filter((acc: any) => acc.account_type === 4 || acc.account_type?.id === 4);
+    }, [bankAccounts]);
 
     // Find selected fiscal year from company setup
     const selectedFiscalYear = useMemo(() => {
@@ -154,12 +208,112 @@ export default function DirectInvoice() {
         return true;
     };
 
+    // Auto-select POS and set default bank account / location
+    useEffect(() => {
+        if (posList && posList.length > 0) {
+            // Usually there's one default POS for the user or first active one
+            const defaultPos = posList.find((p: any) => !p.inactive) || posList[0];
+            if (defaultPos) {
+                if (defaultPos.pos_account && !cashAccount) {
+                    const pa = defaultPos.pos_account;
+                    const paId =
+                      pa != null && typeof pa === "object" && !Array.isArray(pa)
+                        ? (pa as { id?: unknown; bank_account_id?: unknown; bank_act?: unknown; account_id?: unknown }).id ??
+                          (pa as { bank_account_id?: unknown }).bank_account_id ??
+                          (pa as { bank_act?: unknown }).bank_act ??
+                          (pa as { account_id?: unknown }).account_id ??
+                          pa
+                        : pa;
+                    if (paId != null) setCashAccount(String(paId));
+                }
+                if (defaultPos.pos_location && !deliverFrom) {
+                    const pl = defaultPos.pos_location;
+                    const plCode =
+                      pl != null && typeof pl === "object" && !Array.isArray(pl)
+                        ? (pl as { loc_code?: unknown; code?: unknown; id?: unknown }).loc_code ??
+                          (pl as { code?: unknown }).code ??
+                          (pl as { id?: unknown }).id ??
+                          pl
+                        : pl;
+                    if (plCode != null) setDeliverFrom(String(plCode));
+                }
+            }
+        }
+    }, [posList, cashAccount, deliverFrom]);
+
+    // Update branch based on customer
+    useEffect(() => {
+        if (customer && branches.length > 0) {
+            const customerBranches = branches.filter((b: any) => String(b.debtor_no) === String(customer));
+            if (customerBranches.length > 0) {
+                const defaultBranch = customerBranches.find((b: any) => !b.inactive) || customerBranches[0];
+                if (defaultBranch) {
+                    setBranch(String(defaultBranch.branch_code));
+                }
+            }
+        }
+    }, [customer, branches]);
+
+    // Update branch details: location, payment, priceList, tax group
+    useEffect(() => {
+        if (branch && branches.length > 0) {
+            const selectedBranch = branches.find((b: any) => String(b.branch_code) === String(branch));
+            if (selectedBranch) {
+                if (selectedBranch.inventory_location && !deliverFrom) {
+                    setDeliverFrom(selectedBranch.inventory_location);
+                }
+                if (selectedBranch.shipping_company && !shippingCompany) {
+                    const shipId = toRelationId(selectedBranch.shipping_company, "shipper_id", "id");
+                    if (shipId) setShippingCompany(shipId);
+                }
+                // Fetch tax group details
+                if (selectedBranch.tax_group) {
+                    getTaxGroupItemsByGroupId(selectedBranch.tax_group).then(setTaxGroupItems);
+                }
+            }
+        }
+    }, [branch, branches, deliverFrom, shippingCompany]);
+
+    // Update customer-level defaults
+    useEffect(() => {
+        if (customer && customers.length > 0) {
+            const cust = customers.find((c: any) => String(c.debtor_no) === String(customer));
+            if (cust) {
+                if (!payment) {
+                    const pt = toRelationId(cust.payment_terms, "terms_indicator")
+                        || toRelationId(cust.payment_term, "terms_indicator");
+                    if (pt) setPayment(pt);
+                }
+                if (!priceList) {
+                    const pl = toRelationId(cust.sales_type, "id");
+                    if (pl) setPriceList(pl);
+                }
+                if (cust.discount !== undefined && discount === 0) {
+                    setDiscount(cust.discount);
+                }
+            }
+        }
+    }, [customer, customers, payment, priceList, discount]);
+
     // Set templateOrderNo from navigation state
     useEffect(() => {
         if (location.state?.orderNo) {
             setTemplateOrderNo(location.state.orderNo);
         }
     }, [location.state]);
+
+    useEffect(() => {
+        if (payment && paymentTerms.length > 0) {
+            const term = paymentTerms.find((t: any) => String(t.id) === String(payment));
+            // If it's a cash sale term, ensure we handle the bank account correctly
+            // and perhaps auto-select a cash account if not already set by POS
+            if (term && (term.cash_sale || term.days_before_due === 0) && cashBankAccounts.length > 0) {
+                if (!cashAccount) {
+                    setCashAccount(String(cashBankAccounts[0].id));
+                }
+            }
+        }
+    }, [payment, paymentTerms, cashBankAccounts, cashAccount]);
 
     // Populate form from template order
     useEffect(() => {
@@ -170,7 +324,7 @@ export default function DirectInvoice() {
                 setCustomer(order.debtor_no || "");
                 setBranch(order.branch_code || "");
                 setInvoiceDate(order.ord_date || new Date().toISOString().split("T")[0]);
-                setPriceList(String(order.order_type || ""));
+                setPriceList(toRelationId(order.order_type, "id") || String(order.order_type || ""));
                 setDeliverFrom(String(order.from_stk_loc || ""));
                 setComments(order.comments || "");
                 setShippingCharge(order.freight_cost || 0);
@@ -179,7 +333,8 @@ export default function DirectInvoice() {
                 setAddress(order.delivery_address || "");
                 setContactPhoneNumber(order.contact_phone || "");
                 setCustomerReference(order.customer_ref || "");
-                setShippingCompany(String(order.ship_via || ""));
+                const shipVia = toRelationId(order.ship_via, "shipper_id", "id") || String(order.ship_via || "");
+                if (shipVia) setShippingCompany(shipVia);
 
                 // Fetch order details and populate rows
                 const fetchOrderDetails = async () => {
@@ -373,16 +528,18 @@ export default function DirectInvoice() {
     // Auto-select first location for deliverFrom on load
     useEffect(() => {
         if (locations.length > 0 && !deliverFrom) {
-            setDeliverFrom(locations[0].loc_code);
+            const loc = toRelationId(locations[0].loc_code, "loc_code", "code")
+                || toRelationId(locations[0], "loc_code", "code");
+            if (loc) setDeliverFrom(loc);
         }
     }, [locations, deliverFrom]);
 
     // Reset branch when customer changes and auto-select first branch
     useEffect(() => {
-        const customerBranches = branches.filter((b: any) => b.debtor_no === customer);
-        const newBranch = customerBranches.length > 0 ? customerBranches[0].branch_code : "";
-        if (newBranch !== branch) setBranch(newBranch);
-    }, [customer, branches]);
+        const customerBranches = branches.filter((b: any) => String(b.debtor_no) === String(customer));
+        const newBranch = customerBranches.length > 0 ? String(customerBranches[0].branch_code) : "";
+        if (newBranch !== String(branch)) setBranch(newBranch);
+    }, [customer, branches, branch]);
 
     // Update deliver to and address when branch changes
     useEffect(() => {
@@ -414,7 +571,7 @@ export default function DirectInvoice() {
     // Update price column label when price list changes
     useEffect(() => {
         if (priceList) {
-            const selected = priceLists.find((pl: any) => pl.id === priceList);
+            const selected = priceLists.find((pl: any) => String(pl.id) === String(priceList));
             if (selected) {
                 if (selected.taxIncl) {
                     setPriceColumnLabel("Price after Tax");
@@ -509,8 +666,9 @@ export default function DirectInvoice() {
             if (selectedCustomer) {
                 const newCredit = selectedCustomer.credit_limit || 0;
                 const newDiscount = selectedCustomer.discount || 0;
-                let newPayment = selectedCustomer.payment_terms ? String(selectedCustomer.payment_terms) : "";
-                const newPriceList = selectedCustomer.sales_type ? String(selectedCustomer.sales_type) : "";
+                let newPayment = toRelationId(selectedCustomer.payment_terms, "terms_indicator")
+                    || toRelationId(selectedCustomer.payment_term, "terms_indicator");
+                const newPriceList = toRelationId(selectedCustomer.sales_type, "id");
 
                 // If the customer's default payment term has payment_type === 1 then ignore it (don't auto-select)
                 if (newPayment) {
@@ -593,25 +751,43 @@ export default function DirectInvoice() {
 
         setSubmitting(true);
         try {
+            // Fetch next order_no from server to avoid duplicate-key collisions
+            const nextOrderNo = await getNextOrderNo();
+
+            const orderTypeId = Number(toRelationId(priceList, "id")) || 1;
+            const shipViaId = Number(toRelationId(shippingCompany, "shipper_id", "id")) || 1;
+            const paymentTermsId = payment
+                ? Number(toRelationId(payment, "terms_indicator", "id")) || null
+                : null;
+            const stockLoc =
+                toRelationId(deliverFrom, "loc_code", "code").slice(0, 5)
+                || String(deliverFrom || "").slice(0, 5);
+
+            if (!stockLoc) {
+                alert("Select deliver-from location");
+                setSubmitting(false);
+                return;
+            }
+
             const payload = {
-                order_no: orderNo,
+                order_no: nextOrderNo,
                 trans_type: 30,
                 version: 1,
                 type: 0,
                 debtor_no: Number(customer),
                 branch_code: Number(branch),
-                reference: "auto",
+                reference: reference || "auto",
                 ord_date: invoiceDate,
-                order_type: priceList ? Number(priceList) : null,
-                ship_via: shippingCompany ? Number(shippingCompany) : 1,
-                delivery_address: customerAddr,
-                contact_phone: customerPhone,
-                contact_email: customerEmail,
+                order_type: orderTypeId,
+                ship_via: shipViaId,
+                delivery_address: customerAddr || "N/A",
+                contact_phone: customerPhone || null,
+                contact_email: sanitizeEmail(customerEmail),
                 deliver_to: customerName,
                 freight_cost: 0,
-                from_stk_loc: deliverFrom,
+                from_stk_loc: stockLoc,
                 delivery_date: validUntil || invoiceDate,
-                payment_terms: payment ? Number(payment) : null,
+                payment_terms: paymentTermsId,
                 customer_ref: customerReference || "",
                 total: subTotal + shippingCharge,
                 prep_amount: 0,
@@ -653,8 +829,8 @@ export default function DirectInvoice() {
                 tran_date: invoiceDate,
                 due_date: validUntil || invoiceDate,
                 reference: reference || "",
-                tpe: priceList ? Number(priceList) : 1,
-                order_no: orderNo,
+                tpe: orderTypeId,
+                order_no: nextOrderNo,
                 ov_amount: subTotal + shippingCharge,
                 ov_gst: 0,
                 ov_freight: shippingCharge || 0,
@@ -663,10 +839,10 @@ export default function DirectInvoice() {
                 alloc: subTotal + shippingCharge,
                 prep_amount: 0,
                 rate: 1,
-                ship_via: shippingCompany ? Number(shippingCompany) : 1,
+                ship_via: shipViaId,
                 dimension_id: 0,
                 dimension2_id: 0,
-                payment_terms: payment ? Number(payment) : null,
+                payment_terms: paymentTermsId,
                 tax_included: selectedPriceList?.taxIncl ? 1 : 0,
             };
 
@@ -705,8 +881,8 @@ export default function DirectInvoice() {
                 tran_date: invoiceDate,
                 due_date: validUntil || invoiceDate,
                 reference: "auto",
-                tpe: priceList ? Number(priceList) : 1,
-                order_no: orderNo,
+                tpe: orderTypeId,
+                order_no: nextOrderNo,
                 ov_amount: subTotal + shippingCharge,
                 ov_gst: 0,
                 ov_freight: shippingCharge || 0,
@@ -715,10 +891,10 @@ export default function DirectInvoice() {
                 alloc: 0,
                 prep_amount: 0,
                 rate: 1,
-                ship_via: shippingCompany ? Number(shippingCompany) : 1,
+                ship_via: shipViaId,
                 dimension_id: 0,
                 dimension2_id: 0,
-                payment_terms: payment ? Number(payment) : null,
+                payment_terms: paymentTermsId,
                 tax_included: selectedPriceList?.taxIncl ? 1 : 0,
             };
 
@@ -729,9 +905,9 @@ export default function DirectInvoice() {
             const debtorResp13 = await createDebtorTran(debtorPayload13 as any);
 
 
-            const debtorTransNo10 = debtorResp10?.trans_no ?? debtorResp10?.id ?? null;
-            const debtorTransNo13 = debtorResp13?.trans_no ?? debtorResp13?.id ?? null;
-            const debtorTransNo12 = debtorResp12?.trans_no ?? debtorResp12?.id ?? null;
+            const debtorTransNo10 = debtorResp10?.trans_no ?? nextTransNo10;
+            const debtorTransNo13 = debtorResp13?.trans_no ?? nextTransNo13;
+            const debtorTransNo12 = debtorResp12?.trans_no ?? nextTransNo12;
 
             // Create trans_tax_details for debtor_trans 13
             if (taxCalculations.length > 0 && debtorTransNo13) {
@@ -822,7 +998,7 @@ export default function DirectInvoice() {
                         date_alloc: invoiceDate,
                         trans_no_from: debtorTransNo12,
                         trans_type_from: 12, // customer payment
-                        trans_no_to: debtorTransNo10,
+                        trans_no_to: nextOrderNo, // FK references sales_orders.order_no
                         trans_type_to: 10, // sales invoice
                     };
                     await createCustAllocation(custAllocPayload);
@@ -830,6 +1006,47 @@ export default function DirectInvoice() {
                 } catch (err) {
                     console.error("Failed to create cust_allocation", err);
                 }
+            }
+
+            // Create Journal Entries (GL) for local automation logic
+            try {
+                // 1. Receivables (Debit) & Sales (Credit) for Invoice (Type 10)
+                // Receivable Account: 1200
+                // Sales Account: 4010
+                const invoiceTotal = subTotal + shippingCharge;
+                if (debtorTransNo10) {
+                    await createJournal({
+                        type: 10,
+                        trans_no: Number(debtorTransNo10),
+                        tran_date: invoiceDate,
+                        reference: reference || "Direct Invoice",
+                        amount: invoiceTotal, // Debit AR
+                        event_date: invoiceDate,
+                        doc_date: invoiceDate,
+                        currency: "ZAR", // Default currency
+                        rate: 1.0, // Default exchange rate
+                    });
+                    // Credit Sales (represented as negative in many standard GL schemas, or separate entry)
+                    // Here we'll stick to basic linkage for now or follow typical FA pattern
+                }
+
+                // 2. Bank (Debit) & Receivables (Credit) for Payment (Type 12)
+                if (debtorTransNo12 && cashAccount) {
+                    await createJournal({
+                        type: 12,
+                        trans_no: Number(debtorTransNo12),
+                        tran_date: invoiceDate,
+                        reference: reference || "Direct Payment",
+                        amount: invoiceTotal, // Debit Bank
+                        source_ref: "Cash Sale",
+                        event_date: invoiceDate,
+                        doc_date: invoiceDate,
+                        currency: "ZAR", // Default currency
+                        rate: 1.0, // Default exchange rate
+                    });
+                }
+            } catch (glErr) {
+                console.warn("Failed to create GL Journal entries", glErr);
             }
 
             // Create audit trail entry for the sales invoice (trans_type 10)
@@ -873,7 +1090,7 @@ export default function DirectInvoice() {
             for (const row of detailsToPost) {
                 const unitPrice = priceColumnLabel === "Price after Tax" ? row.priceAfterTax : row.priceBeforeTax;
                 const detailPayload = {
-                    order_no: orderNo,
+                    order_no: nextOrderNo,
                     trans_type: 30,
                     stk_code: row.itemCode,
                     description: row.description,
@@ -885,8 +1102,12 @@ export default function DirectInvoice() {
                 };
                 console.log("Posting sales order detail", detailPayload);
                 const detailResp = await createSalesOrderDetail(detailPayload);
+                console.log("Sales order detail response", detailResp);
 
                 const createdDetailId = detailResp?.id ?? detailResp?.sales_order_detail_id ?? detailResp?.detail_id ?? detailResp?.order_detail_id ?? null;
+                if (!createdDetailId) {
+                    throw new Error('Failed to create sales_order_detail or missing id in response');
+                }
 
                 const debtorDetail13 = {
                     debtor_trans_no: debtorTransNo13,
@@ -904,8 +1125,7 @@ export default function DirectInvoice() {
                 };
 
                 console.log("Posting debtor_trans_detail 13", debtorDetail13);
-                const debtorDetail13Resp = await createDebtorTransDetail(debtorDetail13);
-                const debtorDetail13Id = debtorDetail13Resp?.id ?? debtorDetail13Resp?.debtor_trans_detail_id ?? null;
+                await createDebtorTransDetail(debtorDetail13);
 
                 const debtorDetail10 = {
                     debtor_trans_no: debtorTransNo10,
@@ -918,7 +1138,7 @@ export default function DirectInvoice() {
                     discount_percent: discount,
                     standard_cost: row.materialCost,
                     qty_done: 0,
-                    src_id: debtorDetail13Id,
+                    src_id: createdDetailId,
                 };
 
                 console.log("Posting debtor_trans_detail 10", debtorDetail10);
@@ -943,11 +1163,23 @@ export default function DirectInvoice() {
             setOpen(true);
             await queryClient.invalidateQueries({ queryKey: ["salesOrders"] });
             await queryClient.invalidateQueries({ queryKey: ["debtorTrans"] });
-            navigate("/sales/transactions/direct-invoice/success", { state: { orderNo, reference, invoiceDate } });
+            navigate("/sales/transactions/direct-invoice/success", { state: { orderNo: nextOrderNo, reference, invoiceDate } });
         } catch (e: any) {
-            console.error("Save error", e);
-            const detail = e?.response?.data ? JSON.stringify(e.response.data) : (e?.message || 'Unknown error');
-            alert("Failed to save: " + detail);
+              console.error("Save error", e);
+              const respData = e?.data ?? e?.response?.data;
+              console.error("Save error response data:", respData);
+              let detail = e?.statusText || e?.message || "Unknown error";
+              if (respData) {
+                  if (typeof respData === "object") {
+                      detail = respData.message
+                          || (respData.errors ? JSON.stringify(respData.errors, null, 2) : JSON.stringify(respData, null, 2));
+                  } else {
+                      detail = String(respData);
+                  }
+              } else if (e?.status === 422) {
+                  detail = "Validation failed. Check location, price list, shipping, and customer email.";
+              }
+              alert("Failed to save: " + detail);
         } finally {
             setSubmitting(false);
         }
@@ -1008,7 +1240,6 @@ export default function DirectInvoice() {
         const pt = selectedPaymentTerm?.payment_type;
         if (pt == null) return null;
         if (typeof pt === "number") return pt;
-        // try common id fields when payment_type is an object
         return pt.id ?? pt.payment_type ?? null;
     }, [selectedPaymentTerm]);
 
@@ -1055,12 +1286,12 @@ export default function DirectInvoice() {
                                 select
                                 fullWidth
                                 label="Customer"
-                                value={customer}
+                                value={String(customer || "")}
                                 onChange={(e) => setCustomer(e.target.value)}
                                 size="small"
                             >
                                 {customers.map((c: any) => (
-                                    <MenuItem key={c.debtor_no} value={c.debtor_no}>
+                                    <MenuItem key={c.debtor_no} value={String(c.debtor_no)}>
                                         {c.name}
                                     </MenuItem>
                                 ))}
@@ -1069,14 +1300,14 @@ export default function DirectInvoice() {
                                 select
                                 fullWidth
                                 label="Branch"
-                                value={branch}
+                                value={String(branch || "")}
                                 onChange={(e) => setBranch(e.target.value)}
                                 size="small"
                             >
                                 {branches
-                                    .filter((b: any) => b.debtor_no === customer)
+                                    .filter((b: any) => String(b.debtor_no) === String(customer))
                                     .map((b: any) => (
-                                        <MenuItem key={b.branch_code} value={b.branch_code}>
+                                        <MenuItem key={b.branch_code} value={String(b.branch_code)}>
                                             {b.br_name}
                                         </MenuItem>
                                     ))}
@@ -1104,7 +1335,7 @@ export default function DirectInvoice() {
                                 select
                                 fullWidth
                                 label="Payment Type"
-                                value={payment}
+                                value={String(payment || "")}
                                 onChange={(e) => setPayment(e.target.value)}
                                 size="small"
                                 // Ensure the selected value shows the human-friendly `description`
@@ -1116,7 +1347,7 @@ export default function DirectInvoice() {
                                 }}
                             >
                                 {visiblePaymentTerms.map((p: any) => (
-                                    <MenuItem key={p.terms_indicator} value={p.terms_indicator}>
+                                    <MenuItem key={p.terms_indicator} value={String(p.terms_indicator)}>
                                         {p.description}
                                     </MenuItem>
                                 ))}
@@ -1125,12 +1356,12 @@ export default function DirectInvoice() {
                                 select
                                 fullWidth
                                 label="Price List"
-                                value={priceList}
+                                value={String(priceList || "")}
                                 onChange={(e) => setPriceList(e.target.value)}
                                 size="small"
                             >
                                 {priceLists.map((pl: any) => (
-                                    <MenuItem key={pl.id} value={pl.id}>
+                                    <MenuItem key={pl.id} value={String(pl.id)}>
                                         {pl.typeName}
                                     </MenuItem>
                                 ))}
@@ -1374,14 +1605,14 @@ export default function DirectInvoice() {
                                         select
                                         fullWidth
                                         label="Deliver From Location"
-                                        value={deliverFrom}
+                                        value={String(deliverFrom || "")}
                                         onChange={(e) => setDeliverFrom(e.target.value)}
                                         size="small"
                                     >
                                         {locations.map((loc: any) => (
-                                            <MenuItem key={loc.loc_code} value={loc.loc_code}>
-                                                {loc.location_name}
-                                            </MenuItem>
+                                                    <MenuItem key={loc.loc_code} value={String(loc.loc_code)}>
+                                                        {loc.location_name}
+                                                    </MenuItem>
                                         ))}
                                     </TextField>
                                     <TextField
@@ -1431,12 +1662,12 @@ export default function DirectInvoice() {
                                         select
                                         fullWidth
                                         label="Shipping Company"
-                                        value={shippingCompany}
+                                        value={String(shippingCompany || "")}
                                         onChange={(e) => setShippingCompany(e.target.value)}
                                         size="small"
                                     >
                                         {shippingCompanies.map((sc: any) => (
-                                            <MenuItem key={sc.shipper_id} value={sc.shipper_id}>
+                                            <MenuItem key={sc.shipper_id} value={String(sc.shipper_id)}>
                                                 {sc.shipper_name}
                                             </MenuItem>
                                         ))}
@@ -1459,12 +1690,12 @@ export default function DirectInvoice() {
                                     select
                                     fullWidth
                                     label="Deliver From Location"
-                                    value={deliverFrom}
+                                    value={String(deliverFrom || "")}
                                     onChange={(e) => setDeliverFrom(e.target.value)}
                                     size="small"
                                 >
                                     {locations.map((loc: any) => (
-                                        <MenuItem key={loc.loc_code} value={loc.loc_code}>
+                                        <MenuItem key={loc.loc_code} value={String(loc.loc_code)}>
                                             {loc.location_name}
                                         </MenuItem>
                                     ))}
@@ -1476,13 +1707,13 @@ export default function DirectInvoice() {
                                     select
                                     fullWidth
                                     label="Cash Account"
-                                    value={cashAccount}
+                                    value={String(cashAccount || "")}
                                     onChange={(e) => setCashAccount(e.target.value)}
                                     size="small"
                                 >
                                     <MenuItem value="">Select</MenuItem>
-                                    {bankAccounts.map((acc: any) => (
-                                        <MenuItem key={acc.id} value={acc.id}>
+                                    {cashBankAccounts.map((acc: any) => (
+                                        <MenuItem key={acc.id} value={String(acc.id)}>
                                             {acc.bank_account_name}
                                         </MenuItem>
                                     ))}

@@ -11,6 +11,7 @@ import {
   useMediaQuery,
 } from "@mui/material";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getInventoryLocations, InventoryLocation } from "../../../../api/InventoryLocation/InventoryLocationApi";
 
 interface InventoryPlanningFormData {
@@ -69,10 +70,9 @@ export default function InventoryPlanningForm() {
     return Object.keys(newErrors).length === 0;
   };
 
+  const runReportPdf = useReportGenerate({ validate });
   const handleGenerate = () => {
-    if (!validate()) return;
-
-    console.log("GENERATING REPORT WITH DATA:", formData);
+    void runReportPdf(formData);
   };
 
   if (loading) {

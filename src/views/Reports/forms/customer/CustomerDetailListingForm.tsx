@@ -14,6 +14,8 @@ import { getCustomers } from "../../../../api/Customer/AddCustomerApi";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
 import { getSalesAreas, SalesArea } from "../../../../api/SalesMaintenance/salesService";
 import { getSalesPersons, SalesPerson } from "../../../../api/SalesPerson/SalesPersonApi";
+import { generateCustomerDetailListingReport } from "../../../../api/Reports/ReportsApi";
+import { useSnackbar } from "notistack";
 
 interface Customer {
     debtor_no: number;
@@ -35,6 +37,7 @@ interface CustomerDetailListingFormData {
 export default function CustomerDetailListingForm() {
     const muiTheme = useTheme();
     const isMobile = useMediaQuery(muiTheme.breakpoints.down("sm"));
+    const { enqueueSnackbar } = useSnackbar();
 
     const [formData, setFormData] = useState<CustomerDetailListingFormData>({
         startDate: "",
@@ -91,10 +94,29 @@ export default function CustomerDetailListingForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
+    const handleGenerate = async () => {
         if (!validate()) return;
 
-        console.log("GENERATING REPORT WITH DATA:", formData);
+        try {
+            const blob = await generateCustomerDetailListingReport({
+                activitySince: formData.startDate,
+                salesArea: formData.salesArea,
+                salesFolk: formData.salesFolk,
+                greaterThan: formData.actGreaterThan,
+                lessThan: formData.actLessThan
+            });
+            const url = window.URL.createObjectURL(new Blob([blob]));
+            const link = document.createElement("a");
+            link.href = url;
+            link.setAttribute("download", `customer_detail_listing_${formData.startDate}.pdf`);
+            document.body.appendChild(link);
+            link.click();
+            link.remove();
+            enqueueSnackbar("Report generated successfully", { variant: "success" });
+        } catch (error) {
+            console.error("Failed to generate report:", error);
+            enqueueSnackbar("Failed to generate report", { variant: "error" });
+        }
     };
 
     if (loading) {

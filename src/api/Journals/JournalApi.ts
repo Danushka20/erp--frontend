@@ -1,6 +1,6 @@
-import axios from "axios";
+import api from "../apiClient";
 
-const API_URL = "http://127.0.0.1:8000/api/journals";
+const API_URL = "/api/journals";
 
 export interface JournalPayload {
   type: number;          // reflines.trans_type
@@ -17,7 +17,7 @@ export interface JournalPayload {
 
 export const getJournals = async () => {
   try {
-    const response = await axios.get(API_URL);
+    const response = await api.get(API_URL);
     return response.data;
   } catch (error) {
     console.error("Error fetching journals:", error);
@@ -27,7 +27,7 @@ export const getJournals = async () => {
 
 export const getJournalById = async (id: number | string) => {
   try {
-    const response = await axios.get(`${API_URL}/${id}`);
+    const response = await api.get(`${API_URL}/${id}`);
     return response.data;
   } catch (error) {
     console.error(`Error fetching journal ${id}:`, error);
@@ -35,21 +35,39 @@ export const getJournalById = async (id: number | string) => {
   }
 };
 
-export const getJournalsByTransNo = async (transNo: number) => {
+export const getJournalsByTransNo = async (transNo: number, type?: number) => {
   try {
-    const response = await axios.get(API_URL);
-    return response.data.filter(
-      (row: any) => Number(row.trans_no) === Number(transNo)
-    );
+    const response = await api.get(API_URL);
+    return response.data.filter((row: any) => {
+      if (Number(row.trans_no) !== Number(transNo)) return false;
+      if (type != null && Number(row.type) !== Number(type)) return false;
+      return true;
+    });
   } catch (error) {
     console.error("Error filtering journals:", error);
     return [];
   }
 };
 
+export const searchJournals = async (filters: {
+  reference?: string;
+  type?: number | string;
+  fromDate?: string;
+  toDate?: string;
+  memo?: string;
+}) => {
+  try {
+    const response = await api.post(`${API_URL}/search`, filters);
+    return response.data;
+  } catch (error) {
+    console.error("Error searching journals:", error);
+    return [];
+  }
+};
+
 export const createJournal = async (payload: JournalPayload) => {
   try {
-    const response = await axios.post(API_URL, payload);
+    const response = await api.post(API_URL, payload);
     return response.data;
   } catch (error: any) {
     console.error(
@@ -65,7 +83,7 @@ export const updateJournal = async (
   payload: JournalPayload
 ) => {
   try {
-    const response = await axios.put(`${API_URL}/${id}`, payload);
+    const response = await api.put(`${API_URL}/${id}`, payload);
     return response.data;
   } catch (error: any) {
     console.error(
@@ -78,7 +96,7 @@ export const updateJournal = async (
 
 export const deleteJournal = async (id: number | string) => {
   try {
-    const response = await axios.delete(`${API_URL}/${id}`);
+    const response = await api.delete(`${API_URL}/${id}`);
     return response.data;
   } catch (error: any) {
     console.error(

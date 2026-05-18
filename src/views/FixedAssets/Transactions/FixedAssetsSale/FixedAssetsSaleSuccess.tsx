@@ -85,7 +85,7 @@ export default function FixedAssetsSaleSuccess() {
                     <Button
                         variant="outlined"
                         sx={{ width: '300px' }}
-                        onClick={() => navigate("/sales/transactions/gl-journal-entries", { state })}
+                        onClick={() => navigate("/fixedassets/transactions/gl-journal-entries", { state })}
                     >
                         View the GL Journal Entries for this Invoice
                     </Button>

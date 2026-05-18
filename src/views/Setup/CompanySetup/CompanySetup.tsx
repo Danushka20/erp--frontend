@@ -18,6 +18,7 @@ import DescriptionIcon from "@mui/icons-material/Description";
 import PrintIcon from "@mui/icons-material/Print";
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import CreditScoreIcon from "@mui/icons-material/CreditScore";
+import LoginIcon from "@mui/icons-material/Login";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import { useNavigate } from "react-router";
 import DashboardCard from "../../../components/DashboardCard";
@@ -85,6 +86,12 @@ function CompanySetup() {
       change: +36,
       icon: <NoteAddIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
       path: "/setup/companysetup/fiscal-years",
+    },
+    {
+      text: "USER LOGIN ACTIVITY",
+      change: +36,
+      icon: <LoginIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
+      path: "/setup/companysetup/user-login-activity",
     },
   ];
 

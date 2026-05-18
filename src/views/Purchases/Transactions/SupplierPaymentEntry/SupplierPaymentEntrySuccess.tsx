@@ -76,7 +76,7 @@ export default function SupplierPaymentEntrySuccess() {
           <Button
             variant="outlined"
             sx={{ width: '500px' }}
-            onClick={() => navigate("/purchase/transactions/receive-items", { state })}
+            onClick={() => navigate("/purchase/transactions/gl-journal-entries", { state: { reference, ...state } })}
           >
             View the GL Journal Entries for this Payment
           </Button>

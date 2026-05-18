@@ -10,6 +10,7 @@ import {
     useTheme,
     useMediaQuery,
 } from "@mui/material";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getCurrencies, Currency } from "../../../../api/Currency/currencyApi";
 
 interface PrintWorkOrdersFormData {
@@ -65,11 +66,10 @@ export default function PrintWorkOrdersForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

@@ -13,6 +13,7 @@ import {
 import { getSuppliers } from "../../../../api/Supplier/SupplierApi";
 import { getItemCategories } from "../../../../api/ItemCategories/ItemCategoriesApi";
 import { getInventoryLocations, InventoryLocation } from "../../../../api/InventoryLocation/InventoryLocationApi";
+import { useReportGenerate } from "../../../../hooks/useReportGenerate";
 import { getItems } from "../../../../api/Item/ItemApi";
 
 interface Supplier {
@@ -90,11 +91,10 @@ export default function InventoryMovementReportForm() {
         return Object.keys(newErrors).length === 0;
     };
 
-    const handleGenerate = () => {
-        if (!validate()) return;
-
-        console.log("GENERATING REPORT WITH DATA:", formData);
-    };
+    const runReportPdf = useReportGenerate({ validate });
+  const handleGenerate = () => {
+    void runReportPdf(formData);
+  };
 
     if (loading) {
         return <Typography>Loading...</Typography>;

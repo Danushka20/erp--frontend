@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import {
   Box,
   Button,
@@ -19,14 +19,15 @@ import {
   Theme,
   TableFooter,
   TablePagination,
+  CircularProgress,
 } from "@mui/material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import EditIcon from "@mui/icons-material/Edit";
-import PrintIcon from "@mui/icons-material/Print";
 import { useNavigate } from "react-router-dom";
 import Breadcrumb from "../../../../components/BreadCrumb";
 import PageTitle from "../../../../components/PageTitle";
 import theme from "../../../../theme";
+import { searchDimensions, DimensionRecord } from "../../../../api/Dimension/DimensionApi";
 
 interface Row {
   id: number;
@@ -38,72 +39,90 @@ interface Row {
   balance: string;
 }
 
+function mapRow(d: DimensionRecord): Row {
+  return {
+    id: d.id,
+    reference: d.reference || "",
+    name: d.name || "",
+    type: String(d.type),
+    date: d.start_date ? String(d.start_date).split("T")[0] : "",
+    dueDate: d.date_required_by ? String(d.date_required_by).split("T")[0] : "",
+    balance: Number(d.balance ?? 0).toFixed(2),
+  };
+}
+
 export default function OutstandingDimensions() {
   const navigate = useNavigate();
   const isMobile = useMediaQuery((theme: Theme) => theme.breakpoints.down("md"));
 
   const [page, setPage] = useState(0);
-  const [rowsPerPage, setRowsPerPage] = useState(5);
+  const [rowsPerPage, setRowsPerPage] = useState(10);
+  const [rows, setRows] = useState<Row[]>([]);
+  const [isLoading, setIsLoading] = useState(false);
 
-  // Search form state
   const [reference, setReference] = useState("");
   const [type, setType] = useState("");
   const [fromDate, setFromDate] = useState("");
   const [toDate, setToDate] = useState("");
   const [onlyOverdue, setOnlyOverdue] = useState(false);
 
-  // Dummy data
-  const rows: Row[] = [
-    {
-      id: 1,
-      reference: "001/2025",
-      name: "dimension1",
-      type: "1",
-      date: "11/19/2025",
-      dueDate: "12/31/2025",
-      balance: "200.00"
-    },
-    {
-      id: 2,
-      reference: "002/2025",
-      name: "dimension2",
-      type: "2",
-      date: "11/20/2025",
-      dueDate: "01/15/2026",
-      balance: "150.00"
-    },
-  ];
+  const runSearch = async (overrides?: { onlyOverdue?: boolean }) => {
+    setIsLoading(true);
+    try {
+      const data = await searchDimensions({
+        reference: reference || undefined,
+        type: type || undefined,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+        onlyOverdue: (overrides?.onlyOverdue ?? onlyOverdue) || undefined,
+        outstandingOnly: true,
+        onlyOpen: true,
+      });
+      setRows(data.map(mapRow));
+      setPage(0);
+    } catch (error) {
+      console.error("Outstanding dimensions search failed:", error);
+      setRows([]);
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  useEffect(() => {
+    runSearch();
+  }, []);
 
   const paginatedRows = React.useMemo(() => {
     if (rowsPerPage === -1) return rows;
     return rows.slice(page * rowsPerPage, page * rowsPerPage + rowsPerPage);
   }, [rows, page, rowsPerPage]);
 
-  const handleChangePage = (_event: unknown, newPage: number) => setPage(newPage);
-  const handleChangeRowsPerPage = (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    setRowsPerPage(parseInt(event.target.value, 10));
-    setPage(0);
-  };
-
-  const handleEdit = (row: Row) => {
-    console.log("Edit dimension:", row);
-    // Navigate to edit page or open edit modal
-  };
-
-  const handlePrint = (row: Row) => {
-    console.log("Print dimension:", row);
-    // Handle print functionality
-  };
-
   return (
     <Stack spacing={2}>
-      <Box sx={{ padding: theme.spacing(2), boxShadow: 2, borderRadius: 1, display: "flex", justifyContent: "space-between", alignItems: "center", flexWrap: "wrap" }}>
+      <Box
+        sx={{
+          padding: theme.spacing(2),
+          boxShadow: 2,
+          borderRadius: 1,
+          display: "flex",
+          justifyContent: "space-between",
+          alignItems: "center",
+          flexWrap: "wrap",
+        }}
+      >
         <Box>
-          <PageTitle title="Search Outstanding Dimensions" />
-          <Breadcrumb breadcrumbs={[{ title: "Home", href: "/home" }, { title: "Outstanding Dimensions" }]} />
+          <PageTitle title="Outstanding Dimensions" />
+          <Breadcrumb
+            breadcrumbs={[
+              { title: "Home", href: "/home" },
+              { title: "Dimensions", href: "/dimension/transactions" },
+              { title: "Outstanding Dimensions" },
+            ]}
+          />
         </Box>
-
-        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>Back</Button>
+        <Button variant="outlined" startIcon={<ArrowBackIcon />} onClick={() => navigate(-1)}>
+          Back
+        </Button>
       </Box>
 
       <Paper sx={{ p: 2, borderRadius: 2 }}>
@@ -117,7 +136,6 @@ export default function OutstandingDimensions() {
               onChange={(e) => setReference(e.target.value)}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               select
@@ -128,11 +146,10 @@ export default function OutstandingDimensions() {
               onChange={(e) => setType(e.target.value)}
             >
               <MenuItem value="">All</MenuItem>
-              <MenuItem value="1">1</MenuItem>
-              <MenuItem value="2">2</MenuItem>
+              <MenuItem value="1">Dimension 1</MenuItem>
+              <MenuItem value="2">Dimension 2</MenuItem>
             </TextField>
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               fullWidth
@@ -144,7 +161,6 @@ export default function OutstandingDimensions() {
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <TextField
               fullWidth
@@ -156,80 +172,64 @@ export default function OutstandingDimensions() {
               InputLabelProps={{ shrink: true }}
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <FormControlLabel
-              control={
-                <Checkbox
-                  checked={onlyOverdue}
-                  onChange={(e) => setOnlyOverdue(e.target.checked)}
-                />
-              }
+              control={<Checkbox checked={onlyOverdue} onChange={(e) => setOnlyOverdue(e.target.checked)} />}
               label="Only Overdue"
             />
           </Grid>
-
           <Grid item xs={12} sm={3}>
             <Button
               variant="contained"
-              onClick={() => console.log("Outstanding Dimensions search", { reference, type, fromDate, toDate, onlyOverdue })}
-              sx={{ height: '40px', width: '100%' }}
+              onClick={() => runSearch()}
+              disabled={isLoading}
+              sx={{ height: "40px", width: "100%" }}
             >
-              Search
+              {isLoading ? <CircularProgress size={22} color="inherit" /> : "Search"}
             </Button>
           </Grid>
         </Grid>
       </Paper>
 
       <TableContainer component={Paper} sx={{ p: 1 }}>
-        <Table>
+        <Table size={isMobile ? "small" : "medium"}>
           <TableHead sx={{ backgroundColor: "var(--pallet-lighter-blue)" }}>
             <TableRow>
               <TableCell>#</TableCell>
               <TableCell>Reference</TableCell>
               <TableCell>Name</TableCell>
               <TableCell>Type</TableCell>
-              <TableCell>Date</TableCell>
+              <TableCell>Start</TableCell>
               <TableCell>Due Date</TableCell>
-              <TableCell>Balance</TableCell>
+              <TableCell align="right">Balance</TableCell>
               <TableCell align="center">Action</TableCell>
             </TableRow>
           </TableHead>
-
           <TableBody>
             {paginatedRows.map((r) => (
               <TableRow key={r.id} hover>
                 <TableCell>{r.id}</TableCell>
                 <TableCell>{r.reference}</TableCell>
                 <TableCell>{r.name}</TableCell>
-                <TableCell>{r.type}</TableCell>
+                <TableCell>{r.type === "2" ? "Dimension 2" : "Dimension 1"}</TableCell>
                 <TableCell>{r.date}</TableCell>
                 <TableCell>{r.dueDate}</TableCell>
-                <TableCell>{r.balance}</TableCell>
+                <TableCell align="right">{r.balance}</TableCell>
                 <TableCell>
-                  <Stack direction="row" spacing={1}>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<EditIcon />}
-                      onClick={() => handleEdit(r)}
-                    >
-                      Edit
-                    </Button>
-                    <Button
-                      size="small"
-                      variant="outlined"
-                      startIcon={<PrintIcon />}
-                      onClick={() => handlePrint(r)}
-                    >
-                      Print
-                    </Button>
-                  </Stack>
+                  <Button
+                    size="small"
+                    variant="outlined"
+                    startIcon={<EditIcon />}
+                    onClick={() =>
+                      navigate(`/dimension/transactions/edit-dimension-entry/${r.id}`)
+                    }
+                  >
+                    Edit
+                  </Button>
                 </TableCell>
               </TableRow>
             ))}
           </TableBody>
-
           <TableFooter>
             <TableRow>
               <TablePagination
@@ -238,8 +238,11 @@ export default function OutstandingDimensions() {
                 count={rows.length}
                 rowsPerPage={rowsPerPage}
                 page={page}
-                onPageChange={handleChangePage}
-                onRowsPerPageChange={handleChangeRowsPerPage}
+                onPageChange={(_, p) => setPage(p)}
+                onRowsPerPageChange={(e) => {
+                  setRowsPerPage(parseInt(e.target.value, 10));
+                  setPage(0);
+                }}
                 showFirstButton
                 showLastButton
               />

@@ -44,12 +44,26 @@ export default function CustomerAllocations() {
   const rows = debtorTrans
     .filter((dt: any) => {
       const customerMatch = selectedCustomer === "ALL_CUSTOMERS" || String(dt.debtor_no) === selectedCustomer;
-      const settledMatch = showSettled || (dt.alloc || 0) < (dt.ov_amount || 0);
+      const total =
+        (dt.ov_amount || 0) +
+        (dt.ov_gst || 0) +
+        (dt.ov_freight || 0) +
+        (dt.ov_freight_tax || 0) +
+        (dt.ov_discount || 0);
+      const left = Math.max(0, Math.abs(total) - Math.abs(dt.alloc || 0));
+      const settledMatch = showSettled || left > 0.001;
       const typeMatch = dt.trans_type === 11 || dt.trans_type === 12;
       return customerMatch && settledMatch && typeMatch;
     })
     .map((dt: any) => {
       const customer = customers.find((c: any) => c.debtor_no === dt.debtor_no);
+      const total =
+        (dt.ov_amount || 0) +
+        (dt.ov_gst || 0) +
+        (dt.ov_freight || 0) +
+        (dt.ov_freight_tax || 0) +
+        (dt.ov_discount || 0);
+      const left = Math.max(0, Math.abs(total) - Math.abs(dt.alloc || 0));
       return {
         id: dt.trans_no,
         type: dt.trans_type === 11 ? "Customer Credit Note" : "Customer Payment",
@@ -58,8 +72,8 @@ export default function CustomerAllocations() {
         date: dt.tran_date,
         customer: customer?.name || dt.debtor_no,
         currency: customer?.curr_code || "USD",
-        total: dt.ov_amount,
-        left: (dt.ov_amount || 0) - (dt.alloc || 0),
+        total: Math.abs(total),
+        left,
         trans_type: dt.trans_type,
       };
     });

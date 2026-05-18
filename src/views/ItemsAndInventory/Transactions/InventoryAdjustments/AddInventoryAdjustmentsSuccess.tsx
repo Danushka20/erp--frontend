@@ -61,7 +61,7 @@ export default function AddInventoryAdjustmentsSuccess() {
             sx={{ width: '500px' }}
             onClick={() => {
               // Navigate to GL postings view - pass reference so GL view can filter
-              navigate("/bankingandgeneralledger/transactions/gl-postings", { state: { reference } });
+              navigate("/itemsandinventory/transactions/gl-journal-entries", { state: { reference, trans_type: 17 } });
             }}
           >
             2. View the GL Postings for this adjustment

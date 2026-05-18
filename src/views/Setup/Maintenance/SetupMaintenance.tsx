@@ -15,6 +15,7 @@ import CategoryIcon from "@mui/icons-material/Category";
 import PersonIcon from "@mui/icons-material/Person";
 import MapIcon from "@mui/icons-material/Map";
 import CreditScoreIcon from "@mui/icons-material/CreditScore";
+import LoginIcon from "@mui/icons-material/Login";
 import ArrowForwardIosIcon from "@mui/icons-material/ArrowForwardIos";
 import { useNavigate } from "react-router";
 import DashboardCard from "../../../components/DashboardCard";
@@ -48,6 +49,12 @@ function SetupMaintenance() {
       text: "BACKUP AND RESTORE",
       icon: <CategoryIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
       change: +24, path: "/setup/maintenance/backup-and-restore"
+    },
+    {
+      text: "USER LOGIN ACTIVITY",
+      icon: <LoginIcon sx={{ fontSize: 40, color: "#1976d2" }} />,
+      change: +24,
+      path: "/setup/maintenance/user-login-logs",
     },
     // {
     //   text: "CREATE/UPDATE COMPANIES",
